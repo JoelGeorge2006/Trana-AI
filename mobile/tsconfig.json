@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@/components/companion/platform": ["./src/platform.native.ts"],
+      "@/*": ["../src/*"]
+    }
+  },
+  "include": ["src", "../src/components/companion", "../src/lib/util.ts", "../src/lib/utils.ts", "../src/lib/companion.ts", "../src/lib/engine.ts", "../src/lib/types.ts"]
+}

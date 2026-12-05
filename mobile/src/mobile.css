@@ -1,0 +1,13 @@
+@import "../../src/app/globals.css";
+@source "../../src/components/companion";
+@source "./";
+
+:root {
+  --font-jakarta: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-geist-mono: ui-monospace, monospace;
+}
+html, body { background: #f7f3ea; }
+/* Android edge-to-edge: Capacitor injects --safe-area-inset-* with the real system-bar sizes. */
+:root { --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
+body { user-select: none; -webkit-user-select: none; }
+input, textarea { user-select: text; -webkit-user-select: text; }
