@@ -51,6 +51,7 @@ export function Dashboard() {
   const [section, setSection] = useState<EvidenceSection | null>(null);
   const [stageId, setStageId] = useState<string | null>(null);
   const [view, setView] = useState<"3d" | "graph">("3d");
+  const [graphSel, setGraphSel] = useState<string | null>(null);
 
   if (!snap)
     return (
@@ -78,7 +79,7 @@ export function Dashboard() {
                   {m.source === "live_tag" ? (m.live?.dev_sim ? " · test tag" : " · live tag") : " · sample"}
                 </p>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 <div className="mr-2 flex rounded-full bg-white/70 p-0.5 shadow-[var(--shadow-border)]">
                   {(["3d", "graph"] as const).map((v) => (
                     <button key={v} onClick={() => setView(v)} className={cn("press rounded-full px-3 py-1 text-[12px]", view === v ? "bg-ink font-medium text-white" : "text-zinc-600 hover:text-ink")}>{v === "3d" ? "3D model" : "Relationship graph"}</button>
@@ -93,7 +94,7 @@ export function Dashboard() {
             {view === "3d" ? (
               <FleetStage m={m} photoReading={photo ? `${photo.reading} h` : "no photo"} onHotspot={(s) => open(m.id, s)} className="pop my-2 h-[340px] sm:h-[400px]" />
             ) : (
-              <ContextGraph snap={snap} selected={m.id} onSelect={(id) => (snap.machines.some((x) => x.id === id) ? (setStageId(id), open(id)) : snap.invoices.some((x) => x.id === id) ? open(id) : null)} className="pop my-2 h-[340px] overflow-hidden rounded-2xl sm:h-[400px]" />
+              <ContextGraph snap={snap} selected={graphSel} onSelect={(id) => { setGraphSel(id); if (snap.machines.some((x) => x.id === id)) { setStageId(id); open(id); } else if (snap.invoices.some((x) => x.id === id)) open(id); }} className="pop my-2 h-[340px] overflow-hidden rounded-2xl sm:h-[400px]" />
             )}
             <Counters snap={snap} />
           </section>

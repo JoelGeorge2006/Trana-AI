@@ -59,7 +59,7 @@ export function Shell({ snap, children }: { snap?: Snapshot | null; children: Re
             <span className="text-[16px] font-semibold tracking-tight">Trana AI</span>
           </Link>
           <span className="text-[12px] text-zinc-500">Powered by <span className="font-medium text-zinc-700">Kaya AI</span> · Amber MCP Agent</span>
-          <nav className="ml-auto flex items-center gap-1" aria-label="Main">
+          <nav className="order-last -mx-1 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:ml-auto sm:w-auto" aria-label="Main">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}
                 className={cn("rounded-full px-3 py-1.5 text-[13px]", path === n.href ? "font-semibold text-ink" : "text-zinc-500 hover:text-ink")}>

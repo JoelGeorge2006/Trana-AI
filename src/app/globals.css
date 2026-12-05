@@ -274,3 +274,8 @@ mark.clause { background: #fff3c4; box-shadow: inset 0 -2px 0 var(--brand); colo
   .rise, .pop { animation-name: fade; }
   .card.lift:hover { transform: none; }
 }
+
+/* Small orb inside the copilot composer: always visible, tighter glow. */
+.orb.orb-mini { box-shadow: 0 0 18px 3px oklch(0.86 0.16 88 / 0.45), inset -6px -8px 16px oklch(0.55 0.15 50 / 0.45), inset 4px 5px 12px oklch(1 0 0 / 0.3); }
+.orb.orb-mini[data-state="off"], .orb.orb-mini[data-state="unsupported"], .orb.orb-mini[data-state="denied"], .orb.orb-mini[data-state="offline"] { filter: none; opacity: 1; }
+.orb.orb-mini::after { filter: blur(6px); }

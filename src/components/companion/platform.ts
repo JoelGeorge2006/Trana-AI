@@ -81,8 +81,12 @@ export function speak(text: string, done: () => void) {
   u.lang = "en-IN"; // Indian-English voices read Romanised Hinglish naturally
   const v = synth.getVoices().find((x) => x.lang === "en-IN") ?? synth.getVoices().find((x) => x.lang.startsWith("en"));
   if (v) u.voice = v;
-  u.onend = done;
-  u.onerror = done;
+  // Some browsers never fire onend (e.g. no voice installed): finish on a timer as well.
+  let finished = false;
+  const finish = () => { if (!finished) { finished = true; clearTimeout(timer); done(); } };
+  const timer = setTimeout(finish, 2500 + text.length * 90);
+  u.onend = finish;
+  u.onerror = finish;
   synth.speak(u);
 }
 

@@ -54,6 +54,7 @@ export function VoiceCopilot({ snap, onOpen, onRefresh }: { snap: Snapshot; onOp
   }, [other]);
 
   const speakRef = useRef<(t: string) => void>(() => {});
+  const voiceActive = useRef<() => boolean>(() => false);
   const pushTrana = useCallback((text: { hi: string; en: string }, reply?: Reply, speak = true) => {
     setMsgs((m) => [...m.filter((x) => !(x.who === "trana" && x.thinking)), { id: uid(), at: Date.now(), who: "trana", text, reply }]);
     if (speak) speakRef.current(text[lang]);
@@ -63,7 +64,7 @@ export function VoiceCopilot({ snap, onOpen, onRefresh }: { snap: Snapshot; onOp
     setMsgs((m) => [...m, { id: uid(), at: Date.now(), who: "trana", text: { hi: "Kar raha hoon…", en: "Working on it…" }, thinking: true }]);
     try {
       const r = await api<{ hi: string; en: string }>("/api/companion/act", { ...p, role: "pm" });
-      pushTrana({ hi: r.hi, en: r.en });
+      pushTrana({ hi: r.hi, en: r.en }, undefined, voiceActive.current());
       setPending(null);
       onRefresh();
     } catch (e) {
@@ -83,14 +84,14 @@ export function VoiceCopilot({ snap, onOpen, onRefresh }: { snap: Snapshot; onOp
       if (reply.intent === "confirm" && (reply.pending ?? pending)) { setMsgs((m) => m.filter((x) => !(x.who === "trana" && x.thinking))); await act((reply.pending ?? pending)!); return; }
       if (reply.machine_id) setCtx(reply.machine_id);
       setPending(reply.intent === "cancel" ? null : reply.pending ?? null);
-      pushTrana({ hi: reply.hi, en: reply.en }, reply);
+      pushTrana({ hi: reply.hi, en: reply.en }, reply, !typed);
     } catch {
       pushTrana({ hi: "Server se jawab nahi aaya.", en: "No answer from the server." }, undefined, false);
     }
   }, [lang, ctx, pending, act, translate, pushTrana]);
 
   const voice = useVoice(lang, (t) => ask(t));
-  useEffect(() => { speakRef.current = voice.speak; }, [voice.speak]);
+  useEffect(() => { speakRef.current = voice.speak; voiceActive.current = voice.isActive; }, [voice.speak, voice.isActive]);
   useEffect(() => {
     if (!voice.interim || voice.interim.length < 4) return;
     const t = setTimeout(() => { translate(voice.interim).then((tr) => tr && setLiveTr(tr)); }, 650);
@@ -229,8 +230,8 @@ export function VoiceCopilot({ snap, onOpen, onRefresh }: { snap: Snapshot; onOp
         </div>
         <div className="mt-2 flex items-center gap-2.5">
           <button onClick={() => (voice.isActive() ? voice.stop() : voice.start())} className="press relative grid size-12 shrink-0 place-items-center" aria-label={listening ? "Stop listening" : "Start listening"}>
-            <span className="orb absolute inset-0" data-state={orbState} />
-            <span className="relative text-[10px] font-bold tracking-wide text-ink/80">{listening ? "ON" : "MIC"}</span>
+            <span className="orb orb-mini size-12 [grid-area:1/1]" data-state={orbState} />
+            <span className="z-10 text-[10px] font-bold tracking-wide text-ink/80 [grid-area:1/1]">{listening ? "ON" : "MIC"}</span>
           </button>
           <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { ask(draft.trim(), true); setDraft(""); } }}>
             <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={lang === "hi" ? "SL-07 ka kya status hai?" : "Ask about a machine or invoice"} className="h-10 min-w-0 flex-1 rounded-full bg-white px-4 text-[13px] shadow-[0_0_0_1px_oklch(0_0_0/0.08)] outline-none focus-visible:ring-2 focus-visible:ring-brand" />

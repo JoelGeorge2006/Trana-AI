@@ -180,3 +180,10 @@ graphify update .                       # rebuild after code changes (no API cos
 graphify explain "compute"              # a node and its connections
 graphify path "Companion" "compute"     # how two parts connect
 ```
+
+## 3D models
+
+The fleet view uses two studio-lit `.glb` models in `public/models/`, compressed with gltf-transform (meshopt + WebP):
+
+- `generator.glb`: "Generator LP" by YoeriBervoets, CC BY 4.0. Included.
+- `scissor-lift.glb`: "scissor lift" by NoXiou5, Sketchfab Standard licence. **Not included**, because that licence does not allow the file to be redistributed in a public repository. Download it from Sketchfab, then run `npx @gltf-transform/cli optimize in.glb public/models/scissor-lift.glb --compress meshopt --texture-compress webp`. Without it, the 3D view shows a short notice for scissor lifts and the rest of the app works.
