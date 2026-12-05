@@ -10,7 +10,7 @@ export function ActionQueue({ snap, onOpen, onChanged }: { snap: Snapshot; onOpe
   const show = snap.site.show_sim;
   const items = snap.decisions.filter((d) => (d.status === "open" || d.status === "drafted") && d.type !== "keep" && (show || d.source === "live_tag"));
   return (
-    <section className="card rounded-[22px] p-4">
+    <section className="card lift rounded-[22px] p-4">
       <div className="mb-3 flex items-baseline justify-between">
         <h2 className="text-[15px] font-semibold tracking-tight">Action queue</h2>
         <span className="num text-[12px] text-zinc-500">{items.length} open</span>

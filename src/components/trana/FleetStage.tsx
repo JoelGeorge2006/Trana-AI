@@ -4,7 +4,7 @@
  * Models: compressed .glb files in /public/models (meshopt + WebP).
  * Hotspots sit on the model and open the matching evidence section.
  */
-import { Suspense, useCallback, useMemo, useRef } from "react";
+import { Component, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Bounds, ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -37,6 +37,14 @@ export const MODELS: Partial<Record<MachineView["type"], ModelSpec>> = {
 const STATUS_HEX: Record<MachineView["status"], string> = {
   working: "#16a34a", idle: "#f2780c", red: "#dc2626", offhired: "#a1a1aa", no_signal: "#71717a",
 };
+
+/** Catches a missing or broken model file so the page keeps working. */
+class ModelBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 /** Where each hotspot sits: the machine group plus a local point, filled in once the model loads. */
 type HotRef = { group: THREE.Group | null; points: Partial<Record<EvidenceSection, THREE.Vector3>> };
@@ -96,6 +104,7 @@ function Machine({ spec, m, register }: { spec: ModelSpec; m: MachineView; regis
 export function FleetStage({ m, photoReading, onHotspot, className }: { m: MachineView; photoReading: string; onHotspot: (s: EvidenceSection) => void; className?: string }) {
   const spec = MODELS[m.type];
   const hot = useRef<HotRef>({ group: null, points: {} });
+  const [failed, setFailed] = useState<string | null>(null);
   const els = useRef<Partial<Record<EvidenceSection, HTMLElement | null>>>({});
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const register = useCallback((group: THREE.Group | null, points: HotRef["points"]) => { hot.current = { group, points }; }, []);
@@ -119,11 +128,11 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
     { section: "photo" as const, label: "Hour meter", value: photoReading, color: "#141414" },
     { section: "contract" as const, label: "Contract", value: `₹${Math.round(m.day_rate).toLocaleString("en-IN")}/day`, color: "#141414" },
   ];
-  if (!spec)
+  if (!spec || failed === spec.url)
     return (
       <div className={cn("grid place-items-center text-center", className)}>
         <div>
-          <p className="text-[13px] text-zinc-500">No studio model for this machine type yet.</p>
+          <p className="text-[13px] text-zinc-500">{spec ? "The 3D model file is not on this server. Add it to public/models to show it." : "No studio model for this machine type yet."}</p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             {hotspots.map((h) => (
               <button key={h.section} onClick={() => onHotspot(h.section)} className="chip-glass rounded-full px-3 py-1.5 text-[12px]"><span className="text-zinc-500">{h.label}</span> <span className="font-semibold">{h.value}</span></button>
@@ -144,9 +153,11 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
           <Lightformer form="rect" intensity={1.0} position={[6, 2, 1]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} />
           <Lightformer form="circle" intensity={1.6} position={[0, 6, 2]} rotation-x={Math.PI / 2} scale={3} />
         </Environment>
-        <Suspense fallback={null}>
-          <Machine key={m.id} spec={spec} m={m} register={register} />
-        </Suspense>
+        <ModelBoundary key={spec.url} onError={() => setFailed(spec.url)}>
+          <Suspense fallback={null}>
+            <Machine key={m.id} spec={spec} m={m} register={register} />
+          </Suspense>
+        </ModelBoundary>
         <ContactShadows position={[0, 0, 0]} opacity={0.35} scale={9} blur={2.4} far={4} />
         <OrbitControls makeDefault enablePan={false} enableZoom={false} minPolarAngle={0.6} maxPolarAngle={Math.PI / 2.05} />
         <Projector onFrame={onFrame} />
@@ -177,5 +188,4 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
   );
 }
 
-useGLTF.preload("/models/scissor-lift.glb", false, true);
 useGLTF.preload("/models/generator.glb", false, true);

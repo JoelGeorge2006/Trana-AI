@@ -90,6 +90,56 @@ function PhotoAudit({ snap, m, onChanged }: { snap: Snapshot; m: MachineView; on
   );
 }
 
+/** How this machine links to the records, as one readable line. */
+function Chain({ snap, m, onSelect }: { snap: Snapshot; m: MachineView; onSelect: (id: string) => void }) {
+  const act = snap.schedule.find((a) => a.id === m.next_need?.activity_id) ?? snap.schedule.find((a) => a.assigned.includes(m.id));
+  const inv = snap.invoices.filter((i) => i.lines.some((l) => l.machine_id === m.id));
+  const steps: [string, string, string | null][] = [
+    ["Machine", m.id, null],
+    ["Contract", m.contract_id, null],
+    ["Zone", m.zone_name.split(" · ")[0], null],
+    ...(act ? [["Schedule", `${act.id} · ${fmtDate(act.start)}`, null] as [string, string, string | null]] : []),
+    ...inv.map((i) => ["Invoice", i.number, i.id] as [string, string, string | null]),
+  ];
+  return (
+    <div className="rise flex flex-wrap items-center gap-1.5 text-[12px]">
+      {steps.map(([k, v, link], i) => (
+        <span key={i} className="flex items-center gap-1.5">
+          {i > 0 && <span className="text-zinc-300">→</span>}
+          {link ? (
+            <button onClick={() => onSelect(link)} className="press rounded-full bg-white px-2.5 py-1 shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]"><span className="text-zinc-500">{k}</span> <span className="font-semibold">{v}</span></button>
+          ) : (
+            <span className="rounded-full bg-white px-2.5 py-1 shadow-[var(--shadow-border)]"><span className="text-zinc-500">{k}</span> <span className="font-semibold">{v}</span></span>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function CostIfKept({ m }: { m: MachineView }) {
+  const items: [string, string][] = [
+    ["Idle rent so far", inr(m.idle_burn)],
+    ["Re-hire charge", inr(m.rehire_cost)],
+    ["Next hire period", fmtDate(m.next_cycle_start)],
+    ["Notice deadline", fmtDateTime(m.notice_deadline)],
+    ["Kept until next need", m.burn_forecast ? inrRange(m.burn_forecast.low, m.burn_forecast.high) : "—"],
+    ["Needed next", m.next_need ? `${fmtDate(m.next_need.p10)}–${fmtDate(m.next_need.p90)}` : "not scheduled"],
+  ];
+  return (
+    <Section title="Cost if kept">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {items.map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-white px-3 py-2 shadow-[var(--shadow-border)]">
+            <div className="text-[10.5px] text-zinc-500">{k}</div>
+            <div className="num text-[13px] font-semibold">{v}</div>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 export function Inspector({ snap, id, section, onSelect, onClose, onChanged }: { snap: Snapshot; id: string | null; section: EvidenceSection | null; onSelect: (id: string) => void; onClose: () => void; onChanged: () => void }) {
   const m = id ? snap.machines.find((x) => x.id === id) : undefined;
   const audit = id ? snap.audits.find((x) => x.invoice_id === id) : undefined;
@@ -112,6 +162,7 @@ export function Inspector({ snap, id, section, onSelect, onClose, onChanged }: {
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-7 px-5 pt-1 pb-10">
+          {m && <Chain snap={snap} m={m} onSelect={onSelect} />}
           {m && d && (
             <Section title="Recommendation">
               <div className="rounded-2xl bg-white p-4 shadow-[var(--shadow-border)]">
@@ -127,6 +178,7 @@ export function Inspector({ snap, id, section, onSelect, onClose, onChanged }: {
             </Section>
           )}
           {m && <Vibration m={m} />}
+          {m && m.status !== "working" && m.status !== "offhired" && <CostIfKept m={m} />}
           {m && c && <Clauses c={c} />}
           {m && <PhotoAudit snap={snap} m={m} onChanged={onChanged} />}
           {audit && <InvoiceAudit snap={snap} a={audit} onOpen={onSelect} onChanged={onChanged} />}

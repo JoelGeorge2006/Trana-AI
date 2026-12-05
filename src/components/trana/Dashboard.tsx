@@ -7,11 +7,16 @@ import { Shell } from "./Header";
 import { FleetGrid } from "./FleetGrid";
 import { ActionQueue } from "./ActionQueue";
 import { AmberConsole } from "./AmberConsole";
+import { VoiceCopilot } from "./VoiceCopilot";
+import { WorkingHours } from "./WorkingHours";
+import { SiteFooter } from "./SiteFooter";
+import { cn } from "@/lib/utils";
 import { Inspector } from "./Inspector";
 import { STATUS_META } from "./bits";
 import type { EvidenceSection } from "./FleetStage";
 
 const FleetStage = dynamic(() => import("./FleetStage").then((m) => m.FleetStage), { ssr: false, loading: () => <div className="h-full" /> });
+const ContextGraph = dynamic(() => import("./ContextGraph").then((m) => m.ContextGraph), { ssr: false, loading: () => <div className="h-full" /> });
 
 function Counters({ snap }: { snap: Snapshot }) {
   const now = useNow(1000);
@@ -30,9 +35,9 @@ function Counters({ snap }: { snap: Snapshot }) {
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       {items.map(([k, v, sub], i) => (
-        <div key={k} className={i === 1 && leakPerSec > 0 ? "glass-warm rounded-2xl px-4 py-3" : "glass rounded-2xl px-4 py-3"}>
+        <div key={k} className={cn("rise rounded-2xl px-4 py-3", i === 1 && leakPerSec > 0 ? "glass-warm" : "glass")} style={{ animationDelay: `${120 + i * 50}ms` }}>
           <p className="text-[11.5px] text-zinc-500">{k}</p>
-          <p className="num mt-0.5 text-[22px] leading-tight font-semibold tracking-tight whitespace-nowrap">{v}</p>
+          <p key={v} className="num flash mt-0.5 rounded-md text-[22px] leading-tight font-semibold tracking-tight whitespace-nowrap">{v}</p>
           <p className="mt-0.5 truncate text-[11px] text-zinc-500">{sub}</p>
         </div>
       ))}
@@ -45,6 +50,7 @@ export function Dashboard() {
   const [selected, setSelected] = useState<string | null>(null);
   const [section, setSection] = useState<EvidenceSection | null>(null);
   const [stageId, setStageId] = useState<string | null>(null);
+  const [view, setView] = useState<"3d" | "graph">("3d");
 
   if (!snap)
     return (
@@ -61,9 +67,9 @@ export function Dashboard() {
   return (
     <Shell snap={snap}>
       {error && <p className="mb-3 text-[12px] text-red-600">The last update failed ({error}). Showing older data.</p>}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4">
-          <section className="stage rounded-[26px] p-5">
+          <section className="stage rise rounded-[26px] p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <div>
                 <h1 className="text-[26px] leading-tight font-semibold tracking-tight">Live fleet</h1>
@@ -73,22 +79,38 @@ export function Dashboard() {
                 </p>
               </div>
               <div className="flex items-center gap-1">
+                <div className="mr-2 flex rounded-full bg-white/70 p-0.5 shadow-[var(--shadow-border)]">
+                  {(["3d", "graph"] as const).map((v) => (
+                    <button key={v} onClick={() => setView(v)} className={cn("press rounded-full px-3 py-1 text-[12px]", view === v ? "bg-ink font-medium text-white" : "text-zinc-600 hover:text-ink")}>{v === "3d" ? "3D model" : "Relationship graph"}</button>
+                  ))}
+                </div>
                 {live.map((x) => (
                   <button key={x.id} onClick={() => setStageId(x.id)} className={x.id === m.id ? "rounded-full bg-ink px-3 py-1 text-[12px] font-medium text-white" : "rounded-full px-3 py-1 text-[12px] text-zinc-600 hover:text-ink"}>{x.id}</button>
                 ))}
                 <button onClick={() => open(m.id)} className="ml-2 rounded-full bg-white px-3 py-1 text-[12px] font-medium shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]">Open evidence</button>
               </div>
             </div>
-            <FleetStage m={m} photoReading={photo ? `${photo.reading} h` : "no photo"} onHotspot={(s) => open(m.id, s)} className="my-2 h-[340px] sm:h-[400px]" />
+            {view === "3d" ? (
+              <FleetStage m={m} photoReading={photo ? `${photo.reading} h` : "no photo"} onHotspot={(s) => open(m.id, s)} className="pop my-2 h-[340px] sm:h-[400px]" />
+            ) : (
+              <ContextGraph snap={snap} selected={m.id} onSelect={(id) => (snap.machines.some((x) => x.id === id) ? (setStageId(id), open(id)) : snap.invoices.some((x) => x.id === id) ? open(id) : null)} className="pop my-2 h-[340px] overflow-hidden rounded-2xl sm:h-[400px]" />
+            )}
             <Counters snap={snap} />
           </section>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <WorkingHours m={m} />
             <FleetGrid snap={snap} selected={m.id} onSelect={setStageId} />
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ActionQueue snap={snap} onOpen={(id) => open(id)} onChanged={refresh} />
             <AmberConsole snap={snap} onChanged={refresh} />
           </div>
         </div>
-        <ActionQueue snap={snap} onOpen={(id) => open(id)} onChanged={refresh} />
+        <div className="xl:sticky xl:top-6 xl:h-[calc(100vh-48px)] xl:self-start">
+          <VoiceCopilot snap={snap} onOpen={(id) => open(id)} onRefresh={refresh} />
+        </div>
       </div>
+      <SiteFooter />
       <Inspector snap={snap} id={selected} section={section} onSelect={(id) => open(id ?? "", null)} onClose={() => setSelected(null)} onChanged={refresh} />
     </Shell>
   );

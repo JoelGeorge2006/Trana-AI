@@ -41,7 +41,10 @@ export function PinButton() {
 
 const NAV = [
   { href: "/", label: "Overview" },
+  { href: "/invoices", label: "Invoices" },
+  { href: "/docs", label: "Documents" },
   { href: "/admin", label: "Admin" },
+  { href: "/about", label: "About" },
 ];
 
 export function Shell({ snap, children }: { snap?: Snapshot | null; children: React.ReactNode }) {

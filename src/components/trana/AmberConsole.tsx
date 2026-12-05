@@ -46,7 +46,7 @@ export function AmberConsole({ snap, onChanged }: { snap: Snapshot; onChanged: (
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <section className="card rounded-[22px] p-4">
+    <section className="card lift rounded-[22px] p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-[15px] font-semibold tracking-tight">Amber MCP console</h2>
         <span className="text-[11px] text-zinc-500">Kaya AI</span>
