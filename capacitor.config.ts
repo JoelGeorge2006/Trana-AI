@@ -8,7 +8,6 @@ const config: CapacitorConfig = {
   plugins: {
     // Native HTTP: the app talks to the Trana server without browser CORS limits.
     CapacitorHttp: { enabled: true },
-    LocalNotifications: { iconColor: "#F7C11E" },
     // Dark status-bar icons on the light app background; insets exposed as CSS variables.
     SystemBars: { insetsHandling: "css", style: "LIGHT" },
   },

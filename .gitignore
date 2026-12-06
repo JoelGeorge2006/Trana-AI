@@ -51,3 +51,4 @@ android/build/
 android/app/build/
 android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/build/
+scripts/lora-queue.jsonl

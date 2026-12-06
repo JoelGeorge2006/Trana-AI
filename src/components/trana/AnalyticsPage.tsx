@@ -145,7 +145,18 @@ function RealTimeVoicePanel({
                     <span className="text-zinc-400">{fmtDateTime(l.created_at)}</span>
                   </div>
 
-                  <p className="mt-2 text-[12px] font-semibold text-ink">{l.foreman_name}</p>
+                  <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-ink">
+                    {l.foreman_name}
+                    {l.source && l.source !== "voice" && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium text-zinc-600">{l.source === "form_scan" ? "Scanned form" : l.source === "photo" ? "Photo" : "Typed"}</span>}
+                    {l.channel === "lora" && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-medium text-sky-800">Via LoRa (no internet)</span>}
+                  </p>
+
+                  {l.photo_blob_id && (
+                    <a href={`/api/blobs/${l.photo_blob_id}`} target="_blank" rel="noreferrer" className="mt-2 block">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- private blob behind the session cookie */}
+                      <img src={`/api/blobs/${l.photo_blob_id}`} alt={l.source === "form_scan" ? "Scanned form" : "Foreman photo"} className="max-h-40 w-full rounded-xl object-cover" />
+                    </a>
+                  )}
 
                   {l.audio_blob_id ? (
                     <div className="mt-2">
@@ -154,7 +165,7 @@ function RealTimeVoicePanel({
                   ) : (
                     <div className="mt-2 flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-[11px] text-zinc-500 shadow-[0_0_0_1px_oklch(0_0_0/0.04)]">
                       <Volume2 className="size-3.5 text-[#b45309]" />
-                      <span>Voice note transcript captured ({l.language.toUpperCase()})</span>
+                      <span>{l.source === "form_scan" ? "Form read by Gemini" : l.source === "photo" ? "Photo read by Gemini" : "Speech transcript"} ({l.language.toUpperCase()})</span>
                     </div>
                   )}
 

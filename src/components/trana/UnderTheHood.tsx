@@ -8,7 +8,7 @@ export function UnderTheHood({ snap }: { snap: Snapshot }) {
   return (
     <>
       <section className="card rounded-[22px] p-5 text-[12px]">
-        <CardHead title="AI models, cost and speed" sub="Claude reads documents and photos and writes drafts. The rupee figures come from fixed rules, not from a model." />
+        <CardHead title="AI models, cost and speed" sub="Gemini reads documents, foreman reports and photos, and writes drafts. The rupee figures come from fixed rules, not from a model." />
         {!snap.llm_configured && <p className="mb-2 rounded-xl bg-orange-50 px-3 py-2 text-orange-800">ANTHROPIC_API_KEY is not set. Documents, photos and email drafts go to a person instead of a guess.</p>}
         <p className="mb-2 text-zinc-500">Data store: {snap.store_kind === "memory" ? "local memory (data resets when the server restarts; set the Supabase variables to keep it)" : "Supabase"}.</p>
         <table className="w-full">

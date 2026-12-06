@@ -70,7 +70,7 @@ export interface Contract {
   extracted_by: string; // "seed" | model id
   extracted_at: string;
   is_sample: boolean;
-  seed_fields?: ContractField[]; // kept for comparison after a Claude re-extraction
+  seed_fields?: ContractField[]; // kept for comparison after a Gemini re-extraction
 }
 
 export interface Machine {
@@ -295,6 +295,14 @@ export interface VoiceLog {
   extracted_points?: { key: string; value: string }[];
   audio_blob_id: string | null;
   audio_mime?: string;
+  /** Photo of a paper form or of the machine, sent with the report. */
+  photo_blob_id?: string | null;
+  /** What the foreman sent: speech, a scanned form, or a photo. */
+  source?: "voice" | "form_scan" | "photo" | "text";
+  /** How it reached the server: phone internet, or the LoRa radio link to the base station. */
+  channel?: "app" | "lora" | "web";
+  /** Id made by the phone. Stops a report that arrives twice (internet and LoRa) from being saved twice. */
+  client_id?: string;
   duration_s?: number;
   model?: string;
   error?: string;

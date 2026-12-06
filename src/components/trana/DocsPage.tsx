@@ -25,7 +25,7 @@ export function DocsPage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const submit = async () => {
-    setMsg("Sending to Claude…");
+    setMsg("Sending to Gemini…");
     try {
       const doc = file ? await readFile(file) : { text };
       if (!doc.text && !doc.pdf_base64) throw new Error("Paste text or choose a file");

@@ -299,6 +299,10 @@ export interface ForemanAnalysis {
   recommendation: string;
   reply_hi: string;
   reply_en: string;
+  /** Spoken confirmation in the same language the foreman used. */
+  reply_local: string;
+  /** BCP-47 code of reply_local, for text-to-speech (for example hi-IN, ta-IN, en-IN). */
+  reply_lang: string;
   action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
   confidence: number;
 }
@@ -306,15 +310,21 @@ export interface ForemanAnalysis {
 export async function analyzeForemanWithClauses(input: {
   text?: string;
   audio?: { base64: string; mimeType: string };
+  /** A photo: a scanned paper form, or a picture of the machine. */
+  image?: { base64: string; mimeType: string; kind: "form_scan" | "photo" };
   form?: Record<string, unknown>;
+  lang?: string;
   machines: { id: string; label: string; type: string; zone_id: string }[];
   clauses: { doc_title: string; number: string; heading: string; text: string; page: number | null; topic: string; machine_id?: string }[];
 }) {
   const fleetIds = input.machines.map((m) => m.id);
   const parts: Part[] = [];
   if (input.audio) parts.push({ inlineData: { mimeType: input.audio.mimeType, data: input.audio.base64 } });
+  if (input.image) parts.push({ inlineData: { mimeType: input.image.mimeType, data: input.image.base64 } });
   parts.push({
     text: JSON.stringify({
+      image_kind: input.image?.kind ?? null,
+      phone_language: input.lang ?? null,
       foreman_voice_text: input.text ?? "",
       form_inputs: input.form ?? {},
       fleet: input.machines,
@@ -326,7 +336,7 @@ export async function analyzeForemanWithClauses(input: {
     required: [
       "transcript", "language", "translation_en", "summary", "type", "machine_id",
       "extracted_points", "compared_clauses", "comparison_summary", "recommendation",
-      "reply_hi", "reply_en", "action", "confidence",
+      "reply_hi", "reply_en", "reply_local", "reply_lang", "action", "confidence",
     ],
     properties: {
       transcript: { type: "string" },
@@ -351,6 +361,8 @@ export async function analyzeForemanWithClauses(input: {
       recommendation: { type: "string" },
       reply_hi: { type: "string" },
       reply_en: { type: "string" },
+      reply_local: { type: "string" },
+      reply_lang: { type: "string" },
       action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
       confidence: { type: "number" },
     },
@@ -365,6 +377,9 @@ export async function analyzeForemanWithClauses(input: {
       "2) Compare those extracted data points and form inputs directly against the provided signed_clauses (monthly rate, rental period, notice days, delivery & pickup fees, running hours, specification, damage terms). " +
       "3) Cite the exact compared_clauses verbatim from signed_clauses (doc_title, clause number, page, quote). If no clause matches, leave compared_clauses empty and say so. " +
       "4) Write comparison_summary and recommendation in plain, everyday English (no legal or commercial jargon like 'mobilisation', 'demobilisation', 'pro-rated', or 're-hire'), always using the machine's full name and ID (for example, '10 m Scissor Lift (SL-07)'). Also give short spoken confirmations in Hinglish/Hindi (reply_hi) and English (reply_en). " +
+      "5) reply_local: one or two short spoken sentences in the SAME language and script the foreman used (Tamil in Tamil script, Hindi in Devanagari, English in English, and so on); repeat back what you understood (machine and problem) and say it is sent to the project manager. Never claim a repair, payment or off-hire is done. reply_lang: its BCP-47 code with -IN region (for example ta-IN, hi-IN, en-IN). If there is no speech, use phone_language. " +
+      "6) If image_kind is form_scan, the image is a paper site form (log sheet, delivery challan, breakdown or handover form): read every field (machine, date, hours, meter, status, remarks, signatures) into extracted_points and use it as the foreman input; transcript is the readable text of the form. " +
+      "If image_kind is photo, describe only what is visible (damage, nameplate, model, capacity) as data points; do not guess what is not visible. " +
       `machine_id must be one of ${fleetIds.join(", ")} or null.`,
     parts,
   });

@@ -13,6 +13,12 @@ export interface ForemanIngestBody {
   text?: string;
   audio_b64?: string;
   mime?: string;
+  /** Photo as base64 or data URL. */
+  image_b64?: string;
+  image_mime?: string;
+  image_kind?: "form_scan" | "photo";
+  channel?: "app" | "lora" | "web";
+  client_id?: string;
   lang?: string;
   zone_id?: string;
   foreman_id?: string;
@@ -27,8 +33,21 @@ export interface ForemanIngestBody {
   };
 }
 
+const splitDataUrl = (v: string, mime?: string) => {
+  const m = /^data:([^;]+);base64,([\s\S]*)$/.exec(v);
+  return m ? { base64: m[2], mimeType: m[1] } : { base64: v, mimeType: mime ?? "image/jpeg" };
+};
+
 export async function processForemanInput(b: ForemanIngestBody) {
   const store = await ensureSeeded();
+  if (b.client_id) {
+    const dup = (await store.all("voice_logs")).find((v) => v.client_id === b.client_id);
+    if (dup) {
+      const rec = (await store.all("recommendations")).find((r) => r.voice_log_id === dup.id) ?? null;
+      return { voice_log: dup, recommendation: rec, duplicate: true, reply_hi: "", reply_en: "", reply_local: "", reply_lang: "" };
+    }
+  }
+  const image = b.image_b64 ? { ...splitDataUrl(b.image_b64, b.image_mime), kind: b.image_kind ?? "photo" } as const : undefined;
   const [machines, clauses, vendors, contracts] = await Promise.all([
     store.all("machines"),
     store.all("clauses"),
@@ -53,6 +72,8 @@ export async function processForemanInput(b: ForemanIngestBody) {
       analysis = await analyzeForemanWithClauses({
         text: b.text,
         audio: b.audio_b64 && b.mime ? { base64: b.audio_b64, mimeType: b.mime.split(";")[0] } : undefined,
+        image,
+        lang: b.lang,
         form: b.form as Record<string, unknown> | undefined,
         machines: machines.map((m) => ({ id: m.id, label: m.label, type: m.type, zone_id: m.zone_id })),
         clauses: rankedClauses,
@@ -86,7 +107,9 @@ export async function processForemanInput(b: ForemanIngestBody) {
   }
 
   const blobId = b.audio_b64 && b.mime ? await saveBlob(b.audio_b64, b.mime) : null;
-  const transcript = analysis?.transcript || rawText || "(voice input)";
+  const photoId = image ? await saveBlob(image.base64, image.mimeType) : null;
+  const source: VoiceLog["source"] = image?.kind ?? (b.audio_b64 ? "voice" : b.text ? "voice" : "text");
+  const transcript = analysis?.transcript || rawText || (image?.kind === "form_scan" ? "(scanned form)" : image ? "(photo)" : "(voice input)");
   const translation = analysis?.translation_en || transcript;
   const extractedPoints = analysis?.extracted_points?.length
     ? analysis.extracted_points
@@ -118,6 +141,10 @@ export async function processForemanInput(b: ForemanIngestBody) {
     extracted_points: extractedPoints,
     audio_blob_id: blobId,
     audio_mime: b.mime,
+    photo_blob_id: photoId,
+    source,
+    channel: b.channel ?? "app",
+    client_id: b.client_id,
     model: analysis?.model ?? "rules-fallback",
     created_at: now,
   };
@@ -130,7 +157,7 @@ export async function processForemanInput(b: ForemanIngestBody) {
     const contract = contracts.find((c) => c.id === machine.contract_id);
     const issue: Issue = {
       id: uid("is_"), machine_id: machine.id, zone_id: machine.zone_id, kind: issueKind,
-      note: translation, voice_log_id: voiceLog.id, reported_by: fmId, reported_by_name: fmName, status: "open", created_at: now,
+      note: translation, voice_log_id: voiceLog.id, photo_blob_id: photoId ?? undefined, reported_by: fmId, reported_by_name: fmName, status: "open", created_at: now,
     };
     const equipLine = contract?.doc_text.split("\n").find((l) => l.startsWith("Equipment:")) ?? `Equipment: ${machine.label}`;
     const facts = {
@@ -200,7 +227,7 @@ export async function processForemanInput(b: ForemanIngestBody) {
 
   await store.insert("mcp_calls", {
     id: uid("mcp_"),
-    caller: `Foreman App (${fmName})`,
+    caller: b.channel === "lora" ? `LoRa base station (${fmName})` : `Foreman App (${fmName})`,
     tool: "foreman_clause_compare",
     args: { machine_id: machineId, points: extractedPoints.length, clauses: matchedClauses.length },
     response: { data: { recommendation: rec.recommendation, action: rec.action }, confidence: rec.confidence, citations: matchedClauses },
@@ -214,5 +241,7 @@ export async function processForemanInput(b: ForemanIngestBody) {
     recommendation: rec,
     reply_hi: analysis?.reply_hi || `Samajh gaya. ${machineId ? `${machineId} ka update` : "Update"} server par save karke clauses se compare kar diya hai.`,
     reply_en: analysis?.reply_en || recommendationText,
+    reply_local: analysis?.reply_local || (/^en/i.test(b.lang ?? "") ? "Saved. The project manager will see it now." : "Samajh gaya. Update save ho gaya, project manager ko dikh raha hai."),
+    reply_lang: analysis?.reply_lang || b.lang || "hi-IN",
   };
 }

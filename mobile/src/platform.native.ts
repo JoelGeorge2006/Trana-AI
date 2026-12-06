@@ -1,28 +1,40 @@
 /**
- * Platform layer for the companion app — NATIVE ANDROID implementation (Capacitor).
+ * Platform layer for the foreman app — NATIVE ANDROID implementation (Capacitor).
  * Same exports as src/components/companion/platform.ts (the web version).
  *  - Speech recognition: Android SpeechRecognizer with partial results
- *  - Text to speech: Android TTS engine
- *  - QR: Google ML Kit code scanner
- *  - Alerts: native local notifications
+ *  - Text to speech: Android TTS engine, in the language of the reply
+ *  - Camera: @capacitor/camera
+ *  - LoRa: Bluetooth LE serial link to the LoRa sender board (Nordic UART or HM-10)
  *  - HTTP: CapacitorHttp (native), so there are no browser CORS limits
  */
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { TextToSpeech, QueueStrategy } from "@capacitor-community/text-to-speech";
-import { BarcodeScanner, BarcodeFormat } from "@capacitor-mlkit/barcode-scanning";
-import { LocalNotifications } from "@capacitor/local-notifications";
+import { Camera } from "@capacitor/camera";
+import { Capacitor } from "@capacitor/core";
+import { BleClient, dataViewToText } from "@capacitor-community/bluetooth-le";
+import { shrink } from "@/components/companion/image";
 
 export const platform = { native: true, name: "android" as const };
 
 // ---------------------------------------------------------------- storage + server
-const PIN_KEY = "trana-admin-pin";
+const TOKEN_KEY = "trana-token";
 const SERVER_KEY = "trana-server";
-const DEFAULT_SERVER = (import.meta.env.VITE_TRANA_SERVER as string | undefined) ?? "http://localhost:3001";
-export const getPin = () => localStorage.getItem(PIN_KEY) ?? "";
-export const setPin = (p: string) => { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); };
+const DEFAULT_SERVER = (import.meta.env.VITE_TRANA_SERVER as string | undefined) ?? "http://localhost:3000";
+export const getToken = () => localStorage.getItem(TOKEN_KEY) ?? "";
+export const setToken = (t: string) => { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); };
 export const getServer = () => localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;
 export const setServer = (url: string) => { localStorage.setItem(SERVER_KEY, url.trim().replace(/\/+$/, "")); };
-export const api = (path: string, init?: RequestInit) => fetch(getServer() + path, init);
+export const serverEditable = true;
+export const api = (path: string, init?: RequestInit) => {
+  const headers = new Headers(init?.headers);
+  const t = getToken();
+  if (t) headers.set("authorization", `Bearer ${t}`);
+  const url = getServer() + path;
+  // Android's HTTP client can reuse a keep-alive connection the server already closed
+  // ("unexpected end of stream"). POSTs are not retried by Android, so retry once here.
+  // The server drops duplicates by client_id, so a retry never saves a report twice.
+  return fetch(url, { ...init, headers }).catch(() => fetch(url, { ...init, headers }));
+};
 
 export function initPlatform() { /* nothing to register on native */ }
 
@@ -87,41 +99,68 @@ export function createRecognizer(lang: string, h: RecHandlers): Recognizer {
 }
 
 // ---------------------------------------------------------------- text to speech
-export function speak(text: string, done: () => void) {
-  TextToSpeech.speak({ text, lang: "en-IN", rate: 1.0, pitch: 1.0, volume: 1.0, category: "ambient", queueStrategy: QueueStrategy.Flush })
-    .then(done)
-    .catch(done);
+export function speak(text: string, done: () => void, lang = "en-IN") {
+  // Fallback timer: some TTS engines never resolve when a voice is missing.
+  let finished = false;
+  const finish = () => { if (!finished) { finished = true; clearTimeout(timer); done(); } };
+  const timer = setTimeout(finish, 3000 + text.length * 110);
+  TextToSpeech.speak({ text, lang, rate: 1.0, pitch: 1.0, volume: 1.0, category: "ambient", queueStrategy: QueueStrategy.Flush })
+    .then(finish, () =>
+      // The language has no installed voice: read it with the Indian-English voice instead.
+      TextToSpeech.speak({ text, lang: "en-IN", rate: 1.0, pitch: 1.0, volume: 1.0, category: "ambient", queueStrategy: QueueStrategy.Flush }).then(finish, finish));
 }
 
-// ---------------------------------------------------------------- QR (Google ML Kit code scanner)
-export const scanQr = async (): Promise<string | null> => {
+// ---------------------------------------------------------------- camera
+export async function takePhoto(): Promise<string | null> {
   try {
-    const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
-    if (!available) { await BarcodeScanner.installGoogleBarcodeScannerModule(); }
-    const { barcodes } = await BarcodeScanner.scan({ formats: [BarcodeFormat.QrCode] });
-    return barcodes[0]?.rawValue ?? null;
+    const r = await Camera.takePhoto({ quality: 80, targetWidth: 1600, targetHeight: 1600, correctOrientation: true });
+    const src = r.webPath ?? (r.uri ? Capacitor.convertFileSrc(r.uri) : null);
+    if (!src) return null;
+    const blob = await (await fetch(src)).blob();
+    const dataUrl = await new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(blob); });
+    return await shrink(dataUrl);
   } catch {
-    return null;
+    return null; // cancelled or no permission
   }
-};
-
-// ---------------------------------------------------------------- alerts (native notifications)
-let alertsOk = false;
-export async function enableAlerts() {
-  const p = await LocalNotifications.requestPermissions();
-  alertsOk = p.display === "granted";
-  return alertsOk;
 }
-export const alertsAllowed = () => alertsOk;
-LocalNotifications.checkPermissions().then((p) => { alertsOk = p.display === "granted"; }).catch(() => {});
 
-export async function showAlert(id: number, title: string, body: string, url: string) {
-  await LocalNotifications.schedule({ notifications: [{ id: id % 2147483647, title, body, extra: { url } }] });
-}
-export function onAlertOpen(cb: (url: string) => void) {
-  const h = LocalNotifications.addListener("localNotificationActionPerformed", (a) => {
-    const url = a.notification.extra?.url;
-    if (typeof url === "string") cb(url);
+// ---------------------------------------------------------------- LoRa sender over Bluetooth LE
+// The LoRa sender board exposes a BLE serial port. Two common layouts are supported:
+//  - Nordic UART Service (ESP32 BLE UART examples): write to RX 6e400002, notify on TX 6e400003
+//  - HM-10 / CC2541 modules: one characteristic ffe1 for write and notify
+const NUS = { service: "6e400001-b5a3-f393-e0a9-e50e24dcca9e", write: "6e400002-b5a3-f393-e0a9-e50e24dcca9e", notify: "6e400003-b5a3-f393-e0a9-e50e24dcca9e" };
+const HM10 = { service: "0000ffe0-0000-1000-8000-00805f9b34fb", write: "0000ffe1-0000-1000-8000-00805f9b34fb", notify: "0000ffe1-0000-1000-8000-00805f9b34fb" };
+export const loraSupported = true;
+let link: { deviceId: string; name: string; service: string; write: string; notify: string } | null = null;
+
+/** Pick the LoRa sender in the Bluetooth dialog and connect. Lines received from the board go to onLine. */
+export async function loraConnect(onLine: (line: string) => void, onDrop?: () => void): Promise<string> {
+  await BleClient.initialize();
+  const dev = await BleClient.requestDevice({ optionalServices: [NUS.service, HM10.service] });
+  await BleClient.connect(dev.deviceId, () => { link = null; onDrop?.(); });
+  const services = await BleClient.getServices(dev.deviceId);
+  const has = (u: string) => services.some((s) => s.uuid.toLowerCase() === u);
+  const pick = has(NUS.service) ? NUS : has(HM10.service) ? HM10 : null;
+  if (!pick) { await BleClient.disconnect(dev.deviceId); throw new Error("This device has no serial service (Nordic UART or HM-10)."); }
+  link = { deviceId: dev.deviceId, name: dev.name ?? "LoRa sender", ...pick };
+  let buf = "";
+  await BleClient.startNotifications(dev.deviceId, pick.service, pick.notify, (v) => {
+    buf += dataViewToText(v);
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) onLine(line); }
   });
-  return () => { h.then((x) => x.remove()); };
+  return link.name;
+}
+
+/** Send one line. BLE packets are small (20 bytes by default), so the line goes in chunks; the board joins them until "\n". */
+export async function loraSend(line: string): Promise<void> {
+  if (!link) throw new Error("LoRa sender is not connected.");
+  const bytes = new TextEncoder().encode(line.replace(/\n/g, " ") + "\n");
+  for (let i = 0; i < bytes.length; i += 20) {
+    await BleClient.write(link.deviceId, link.service, link.write, new DataView(bytes.slice(i, i + 20).buffer));
+  }
+}
+
+export async function loraDisconnect() {
+  if (link) { const id = link.deviceId; link = null; await BleClient.disconnect(id).catch(() => {}); }
 }

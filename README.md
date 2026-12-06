@@ -1,6 +1,6 @@
 # Trana AI
 
-Trana AI helps construction site teams stop silent equipment rental waste, prevent unnecessary new rentals, and challenge billing errors by turning **foreman voice & form updates**, **signed rental contract clauses**, and **site machine telemetry** into verified, clause-cited recommendations.
+Trana AI helps construction site teams stop silent equipment rental waste, prevent unnecessary new rentals, and challenge billing errors by turning **foreman voice, form-scan and photo updates** and **signed rental contract clauses** into verified, clause-cited recommendations.
 
 > **Foremen speak on site, signed clauses set the rules, Gemini compares both, and Kaya Amber MCP exposes every decision.**
 
@@ -8,8 +8,13 @@ Trana AI helps construction site teams stop silent equipment rental waste, preve
 
 ## How Trana AI Works
 
-1. **Multilingual Foreman Capture (`"Trana AI"` wake-phrase)**
-   - Foremen use the native Android companion app (`ai.trana.companion`) or `/app` web view and say **"Trana AI"** to report machine updates (work stopped, delivery specification mismatch, breakdown/damage, hour-meter reading, or move readiness) in Hindi, Hinglish, English, or regional languages alongside quick structured form inputs.
+1. **Foreman phone app (`"Hey Trana"` wake phrase)**
+   - The website is for the project manager. The phone app is for the foreman only.
+   - The foreman signs in with email and password, then says **"Hey Trana"**. The app answers in the same language and asks for the update (machine stopped, wrong specification, damage, hour-meter reading, ready to off-hire).
+   - Languages: Hindi, English, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati. Gemini replies in the language the foreman used.
+   - **Scan form**: photo of a paper log sheet, delivery challan or breakdown form. Gemini reads every field into data points.
+   - **Take photo**: photo of the machine (damage, nameplate). It is attached to the report and to any vendor complaint.
+   - **No network**: short text reports go over **LoRa** to the PM base station (see [docs/LORA.md](docs/LORA.md)). Photos wait on the phone and upload when the internet is back. Duplicates are dropped by `client_id`.
 2. **Data Point & Clause Extraction**
    - Voice & form inputs are converted into structured operational data points (`Machine`, `Status`, `Spec issue`, `Meter reading`, `Availability`).
    - Rental contracts, specification sheets, and invoices uploaded on `/documents` are split into searchable clauses (`src/lib/documents.ts`) with extracted key commercial terms (`notice period`, `monthly rate`, `running-hour cap`, `delivery/pickup charge`).
@@ -32,8 +37,8 @@ Trana AI helps construction site teams stop silent equipment rental waste, preve
 | **`/analytics`** | Two savings tabs (**Saved so far** / **Can still save**), interactive **Relationship graph** with inline `Zone → Machine → Machine # → Foreman → Voice logs` drill-down, and a full-width **Real-time voice recordings & transcripts** panel synced to graph node clicks and auto-updating live. |
 | **`/mail`** | Site office inbox/outbox for vendor off-hire notices, invoice disputes, and machine spec/damage complaints drafted from verified evidence. |
 | **`/documents`** | Drag-and-drop **Upload files** workflow, document search (`?doc_q=`), clause keyword search (`?q=`), key term extraction, and automatic + manual **Feed clauses to Gemini** pipeline. |
-| **`/admin`** | Full admin controls (no separate PIN barrier once logged in): demo clock time-shift, ESP32/DEV-SIM simulator controls, QR tag sticker generator (`QrStickers`), geofence re-centering, LLM/MCP observability logs (`UnderTheHood`), and sample site reset. |
-| **`/app`** | Responsive mobile foreman web companion (mirrors the Capacitor Android APK). |
+| **`/admin`** | Demo clock time-shift, **LoRa base station** status and bridge command, LLM/MCP observability logs (`UnderTheHood`), and sample site reset. |
+| **`/app`** | Web version of the foreman app (same screens as the Android APK; no LoRa). |
 
 ---
 
@@ -73,11 +78,11 @@ Trana AI helps construction site teams stop silent equipment rental waste, preve
 ### 4. Mobile Companion (Native Android APK)
 - **Capacitor 8 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`)** (`ai.trana.companion`)
 - **Vite 8 (`vite` + `@vitejs/plugin-react`)** bundling shared React companion screens with platform swap (`src/components/companion/platform.ts` ↔ `mobile/src/platform.native.ts`)
-- **Native Device Plugins**:
-  - `@capacitor-community/speech-recognition` (hands-free continuous listening triggered by `"Trana AI"`)
-  - `@capacitor-community/text-to-speech` (spoken Hindi/English confirmations)
-  - `@capacitor-mlkit/barcode-scanning` (QR machine tag scanner)
-  - `@capacitor/local-notifications` & `@capacitor/preferences` & `@capacitor/app`
+- **Native Device Plugins** (only four):
+  - `@capacitor-community/speech-recognition` (always-on listening for `"Hey Trana"`)
+  - `@capacitor-community/text-to-speech` (spoken replies in the foreman's language)
+  - `@capacitor/camera` (Scan form, Take photo)
+  - `@capacitor-community/bluetooth-le` (link to the LoRa sender: Nordic UART or HM-10)
 - Built with **JDK 21**, **Gradle**, and **Android SDK 36**.
 
 ### 5. Developer Tooling & Verification
@@ -116,9 +121,25 @@ Stateless Streamable HTTP (`2025-06-18`) returning `{ data, confidence, needs_re
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `GEMINI_API_KEY`
    - `SESSION_SECRET` (random 32+ char string in production)
+   - `GATEWAY_TOKENS` (`GW-01:<secret>`, used by the LoRa bridge)
 4. Start the server (`npm run dev`). On the first request, `ensureSeeded()` in `src/lib/store.ts` detects an empty `sites` table and seeds Supabase automatically (`store.kind === "supabase"`).
 
 ---
+
+## Deploy (Vercel)
+
+1. Supabase: run `supabase/schema.sql` once in the SQL Editor. Copy the **service role / secret key** (Project Settings → API). Without `SUPABASE_SERVICE_ROLE_KEY` the server uses an in-memory store, and data is lost on every cold start.
+2. Vercel → New Project → import this repository. Framework: Next.js (no changes).
+3. Environment variables (Production): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY`, `SESSION_SECRET`, `GATEWAY_TOKENS`, `CRON_SECRET`. Optional: `KAYA_API_URL`, `KAYA_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`.
+4. Deploy. Open `https://<app>.vercel.app/login` and sign in as admin. The first request seeds the sample site.
+5. MCP endpoint for Kaya Amber: `https://<app>.vercel.app/api/mcp`.
+6. Phone app: on the sign-in screen tap **Server** and enter `https://<app>.vercel.app`. Or build the APK with the URL built in:
+   ```bash
+   VITE_TRANA_SERVER=https://<app>.vercel.app npm run mobile:build
+   ```
+7. Change the demo passwords before you share the link (`/admin` or the `users` table).
+
+Demo accounts (sample data): admin `admin@trana.site` / `trana-admin`; foremen `foreman.b@trana.site`, `foreman.a@trana.site` / `trana-foreman`.
 
 ## Local Development
 
@@ -150,7 +171,7 @@ src/
 │   ├── analytics/page.tsx        Money saved tabs + relationship graph + real-time voice panel
 │   ├── mail/page.tsx             Vendor off-hire / dispute / complaint drafts & sent log
 │   ├── documents/page.tsx        Drag-and-drop upload, search, clause extraction & Gemini feed
-│   ├── admin/page.tsx            Admin operations, QR stickers, simulator & observability logs
+│   ├── admin/page.tsx            Admin operations, LoRa base station & observability logs
 │   ├── app/page.tsx              Web companion view
 │   └── api/                      REST, Auth, MCP, Amber, Kaya, Foreman & Document APIs
 ├── components/
@@ -160,12 +181,15 @@ src/
 ├── lib/
 │   ├── engine.ts                 Deterministic financial & fleet decision engine
 │   ├── llm.ts                    Gemini 3.8 Flash / 3.5 Flash Lite extraction, compare & chat agent
-│   ├── foreman.ts & foremen.ts   Voice & form processing + foreman roster
+│   ├── foreman.ts & foremen.ts   Voice, form-scan & photo processing + foreman roster
+│   ├── lora.ts                   LoRa line format (TR1|…) parser
 │   ├── documents.ts & clauses.ts Document clause extraction, search & Gemini recommendation feeding
 │   ├── kaya.ts                   Kaya API pipeline client (placeholder + live mode)
 │   ├── mcp.ts                    MCP Streamable HTTP tool server
 │   ├── store.ts & seed.ts        Supabase JSONB store + MemoryStore fallback + initial seed
 │   └── session.ts & auth.ts      HMAC cookie auth & session guards
 mobile/ & android/                Capacitor 8 Vite bundle & Android Gradle project
+scripts/lora-bridge.mjs           PM laptop: LoRa receiver (USB serial) → /api/lora
+docs/LORA.md                      LoRa wiring, line format and reference firmware
 supabase/schema.sql               24-table Postgres schema, RLS & Realtime setup
 ```

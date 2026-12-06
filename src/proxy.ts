@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /** Sends signed-out visitors to /login. APIs check the session themselves. */
-const secret = () => process.env.AUTH_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev-only-trana-secret-change-me");
+const secret = () => process.env.AUTH_SECRET || process.env.SESSION_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev-only-trana-secret-change-me");
 
 async function valid(token: string | undefined) {
   if (!token || !secret()) return false;
