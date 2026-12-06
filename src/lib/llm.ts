@@ -286,6 +286,15 @@ export async function runAgent(system: string, history: Content[], tools: AgentT
 }
 
 // ------------------------------------------------------------------ foreman voice + form → clause comparison
+export interface ForemanMachineUpdate {
+  machine_id: string;
+  state: "stopped" | "idle" | "working" | "issue" | "spec_mismatch" | "offhire";
+  idle_days: number | null;
+  note: string;
+  recommendation: string;
+  action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
+}
+
 export interface ForemanAnalysis {
   transcript: string;
   language: string;
@@ -293,12 +302,15 @@ export interface ForemanAnalysis {
   summary: string;
   type: LogType;
   machine_id: string | null;
+  machine_updates: ForemanMachineUpdate[];
+  completed_zone_ids: string[];
   extracted_points: { key: string; value: string }[];
   compared_clauses: { doc_title: string; clause: string; page: number | null; quote: string }[];
   comparison_summary: string;
   recommendation: string;
   reply_hi: string;
   reply_en: string;
+  ask_photo: boolean;
   action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
   confidence: number;
 }
@@ -325,8 +337,9 @@ export async function analyzeForemanWithClauses(input: {
     type: "object",
     required: [
       "transcript", "language", "translation_en", "summary", "type", "machine_id",
+      "machine_updates", "completed_zone_ids",
       "extracted_points", "compared_clauses", "comparison_summary", "recommendation",
-      "reply_hi", "reply_en", "action", "confidence",
+      "reply_hi", "reply_en", "ask_photo", "action", "confidence",
     ],
     properties: {
       transcript: { type: "string" },
@@ -335,6 +348,22 @@ export async function analyzeForemanWithClauses(input: {
       summary: { type: "string" },
       type: { type: "string", enum: [...LOG_TYPES] },
       machine_id: STR_OR_NULL,
+      machine_updates: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["machine_id", "state", "idle_days", "note", "recommendation", "action"],
+          properties: {
+            machine_id: { type: "string" },
+            state: { type: "string", enum: ["stopped", "idle", "working", "issue", "spec_mismatch", "offhire"] },
+            idle_days: { type: ["number", "null"] },
+            note: { type: "string" },
+            recommendation: { type: "string" },
+            action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
+          },
+        },
+      },
+      completed_zone_ids: { type: "array", items: { type: "string" } },
       extracted_points: {
         type: "array",
         items: { type: "object", required: ["key", "value"], properties: { key: { type: "string" }, value: { type: "string" } } },
@@ -351,6 +380,7 @@ export async function analyzeForemanWithClauses(input: {
       recommendation: { type: "string" },
       reply_hi: { type: "string" },
       reply_en: { type: "string" },
+      ask_photo: { type: "boolean" },
       action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
       confidence: { type: "number" },
     },
@@ -361,14 +391,16 @@ export async function analyzeForemanWithClauses(input: {
     schema,
     system:
       "You process construction foreman inputs (voice in any language: Hindi, Hinglish, English, Bengali, Tamil, Telugu, Marathi, etc., plus optional form fields). " +
-      "1) Extract structured data points (machine, stopped working, specification changes/mismatch, damage, hours/meter, reason). " +
-      "2) Compare those extracted data points and form inputs directly against the provided signed_clauses (monthly rate, rental period, notice days, delivery & pickup fees, running hours, specification, damage terms). " +
-      "3) Cite the exact compared_clauses verbatim from signed_clauses (doc_title, clause number, page, quote). If no clause matches, leave compared_clauses empty and say so. " +
-      "4) Write comparison_summary and recommendation in plain, everyday English (no legal or commercial jargon like 'mobilisation', 'demobilisation', 'pro-rated', or 're-hire'), always using the machine's full name and ID (for example, '10 m Scissor Lift (SL-07)'). Also give short spoken confirmations in Hinglish/Hindi (reply_hi) and English (reply_en). " +
-      `machine_id must be one of ${fleetIds.join(", ")} or null.`,
+      "1) Extract structured data points for EVERY mentioned machine (e.g. DG-02 off/idle, SL-07 idle 3 days) into machine_updates, and any completed zones (zone-a..zone-d) into completed_zone_ids. " +
+      "2) Compare all extracted data points against the provided signed_clauses (monthly rate, rental period, notice days, delivery & pickup fees, running hours, specification, damage terms). " +
+      "3) Cite the exact compared_clauses verbatim from signed_clauses (doc_title, clause number, page, quote). If no clause matches, leave compared_clauses empty. " +
+      "4) Write comparison_summary and recommendation in plain, everyday English (no heavy commercial jargon), using full machine names and IDs (e.g. '10 m Scissor Lift (SL-07)'). " +
+      "5) Write concise Hinglish/Hindi (reply_hi) and English (reply_en) confirmations starting with 'Samajh gaya.' / 'Got it.', summarizing all machines/zones mentioned, and ending with 'Koi photo bhejni hai?' / 'Want to send a photo?' when machine updates were given (set ask_photo=true). " +
+      `All machine_id values must come from: ${fleetIds.join(", ")}.`,
     parts,
   });
   if (data.machine_id && !fleetIds.includes(data.machine_id)) data.machine_id = null;
+  data.machine_updates = (data.machine_updates ?? []).filter((u) => fleetIds.includes(u.machine_id));
   return { ...data, model };
 }
 

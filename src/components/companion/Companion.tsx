@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Mic, X, QrCode, Building2, Check, BellRing, Download, WifiOff, MicOff, Forklift, Zap, FileText, Sparkles } from "lucide-react";
+import { Mic, X, QrCode, Camera, Building2, Check, BellRing, Download, WifiOff, MicOff, Forklift, Zap, FileText, Sparkles } from "lucide-react";
 import type { Pending, Reply } from "@/lib/companion";
 import type { Snapshot, MachineView } from "@/lib/engine";
 import type { Issue, Recommendation } from "@/lib/types";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { inr, fmtDateTime } from "@/lib/util";
 import { api, getPin, setPin, getServer, setServer, initPlatform, platform, scanQr, enableAlerts, alertsAllowed, showAlert, onAlertOpen } from "@/components/companion/platform";
 import { useVoice, type SpeechLang } from "./useVoice";
+import { fileToDataUrl } from "@/components/trana/imaging";
 import { QrScanner } from "./QrScanner";
 
 type Role = "foreman" | "pm";
@@ -23,7 +24,7 @@ const DEFAULTS: Settings = { role: "foreman", zone: "zone-b", lang: "hi", setup:
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } };
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const TYPE: Record<string, string> = { scissor_lift: "scissor lift", boom_lift: "boom lift", dg_set: "DG set", compressor: "compressor", lighting_tower: "lighting tower" };
-const WAKE_RE = /(?:^|\s)(?:trana(?:\s*ai)?|rana\s*ai|त्राना(?:\s*ए\s*आई)?)\b[,.:!\s]*/i;
+const WAKE_RE = /(?:^|\s)(?:hey\s+trana|trana(?:\s*ai)?|rana\s*ai|हे\s*त्राना|त्राना(?:\s*ए\s*आई)?)\b[,.:!\s]*/i;
 const LANGS: { code: Lang; label: string }[] = [
   { code: "hi", label: "हिंदी" },
   { code: "en", label: "English" },
@@ -64,6 +65,9 @@ export function Companion() {
   const [liveTr, setLiveTr] = useState("");
   const [last, setLast] = useState<LastAction | null>(null);
   const [scan, setScan] = useState(false);
+  const [awaitingPhoto, setAwaitingPhoto] = useState(false);
+  const [scannedQrFor, setScannedQrFor] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [install, setInstall] = useState<{ prompt: () => Promise<void> } | null>(null);
 
   // Quick foreman form inputs (merged with voice into the common server)
@@ -119,6 +123,16 @@ export function Companion() {
   }, [refresh]);
 
   const fleet = useMemo(() => snap?.machines.map((m) => m.id) ?? [], [snap]);
+  const triggerCameraFor = useCallback((id: string, scannedQr = false) => {
+    setAwake(true);
+    setCtx(id);
+    setFormMachine(id);
+    if (scannedQr) setScannedQrFor(id);
+    setAwaitingPhoto(true);
+    // Open native/browser rear camera chooser cleanly on user gesture; card button remains visible as backup.
+    setTimeout(() => { photoInputRef.current?.click(); }, 150);
+  }, []);
+
   const openScan = useCallback(async () => {
     if (!scanQr) { setScan(true); return; }
     const raw = await scanQr();
@@ -126,8 +140,8 @@ export function Companion() {
     let id: string | null = null;
     try { id = new URL(raw).searchParams.get("m"); } catch { id = raw.trim(); }
     id = id?.toUpperCase() ?? null;
-    if (id && fleet.includes(id)) { setAwake(true); setCtx(id); setFormMachine(id); askRef.current(settingsLang.current === "hi" ? `${id} ka kya status hai?` : `What is ${id}'s status?`, true); }
-  }, [fleet]);
+    if (id && fleet.includes(id)) triggerCameraFor(id, true);
+  }, [fleet, triggerCameraFor]);
   const machine = ctx ? snap?.machines.find((m) => m.id === ctx) : undefined;
   const flagged = useMemo(() => {
     if (!snap) return [];
@@ -215,6 +229,7 @@ export function Companion() {
       }
       const replyT = { hi: j.reply_hi ?? rec?.recommendation ?? "Saved.", en: j.reply_en ?? rec?.recommendation ?? "Saved." };
       setAgent({ rec, text: replyT });
+      setAwaitingPhoto(!!j.ask_photo);
       say(replyT);
       if (rec) {
         const la: LastAction = {
@@ -233,20 +248,78 @@ export function Companion() {
     }
   }, [settings.lang, settings.zone, say, refresh]);
 
+  const handlePhotoPicked = useCallback(async (file: File) => {
+    const targetId = scannedQrFor ?? ctx ?? formMachine ?? fleet[0] ?? "SL-07";
+    const hadQr = scannedQrFor === targetId || awaitingPhoto;
+    setUser({ text: hadQr ? `QR scanned (${targetId}) + hour-meter photo` : `Hour-meter photo (${targetId})`, tapped: true });
+    setAgent({ text: { hi: "Photo aur data bhej raha hoon…", en: "Uploading hour-meter photo…" }, thinking: true });
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      const r = await api("/api/foreman/photo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          machine_id: targetId,
+          data_url: dataUrl,
+          scanned_qr: hadQr,
+          zone_id: settings.zone,
+          foreman_id: foremanForZone(settings.zone).id,
+          foreman_name: foremanForZone(settings.zone).name,
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      const doneT = {
+        hi: j.reply_hi ?? "Photo aur QR mil gaye. Data project manager ko bhej diya.",
+        en: j.reply_en ?? "Photo and QR received. Data sent to the project manager.",
+      };
+      setAgent({ text: doneT });
+      setAwaitingPhoto(false);
+      setScannedQrFor(null);
+      say(doneT);
+      const la: LastAction = {
+        title: `Sent Photo & QR · ${targetId}`,
+        quote: hadQr ? `QR (${targetId}) + hour-meter photo` : `Hour-meter photo (${targetId})`,
+        at: new Date().toISOString(),
+        ok: true,
+        note: "Sent to project manager dashboard",
+      };
+      setLast(la);
+      save("trana-last-action", la);
+      refresh();
+    } catch {
+      const errT = { hi: "Photo upload nahi ho paayi. Dobara koshish karein.", en: "Photo upload failed. Please try again." };
+      setAgent({ text: errT });
+      say(errT);
+    }
+  }, [scannedQrFor, ctx, formMachine, fleet, awaitingPhoto, settings.zone, say, refresh]);
+
   const ask = useCallback(async (text: string, tapped = false) => {
-    // Check wake word "TRANA AI" when in standby.
+    // Check wake word ("Hey Trana" / "Trana AI") when in standby.
     if (!tapped && !awakeRef.current) {
       if (!WAKE_RE.test(text)) return;
       const rest = text.replace(WAKE_RE, "").trim();
       setAwake(true);
       if (!rest) {
-        const wakeReply = { hi: "Ji boliye, Trana AI sun raha hai.", en: "Yes, Trana AI is listening. Share your machine or spec update." };
-        setUser({ text: "Trana AI", tapped: false });
+        const wakeReply = { hi: "Haan ji, boliye. Aaj site par kya update hai?", en: "Yes, go ahead. What's today's update on site?" };
+        setUser({ text: "Hey Trana", tapped: false });
         setAgent({ text: wakeReply });
         say(wakeReply);
         return;
       }
       text = rest;
+    }
+
+    // If Trana just asked "Koi photo bhejni hai?", allow voice "haan / yes / qr / photo" to launch QR scanner.
+    if (!tapped && awaitingPhoto && /^(haan|han|hn|yes|ok|photo|qr|scan)/i.test(text.trim())) {
+      await openScan();
+      return;
+    }
+    if (!tapped && awaitingPhoto && /^(nahi|no|bas|theek hai|done)/i.test(text.trim())) {
+      setAwaitingPhoto(false);
+      const okT = { hi: "Theek hai, data project manager ko bhej diya hai.", en: "Got it, update sent to the project manager." };
+      setAgent({ text: okT }); say(okT);
+      return;
     }
 
     // Confirmation shortcuts for pending off-hire/move cards.
@@ -279,7 +352,7 @@ export function Companion() {
     }
 
     await submitForemanToServer({ text });
-  }, [pending, act, isHindi, settings.role, settings.zone, ctx, say, submitForemanToServer]);
+  }, [pending, awaitingPhoto, openScan, act, isHindi, settings.role, settings.zone, ctx, say, submitForemanToServer]);
 
   const voice = useVoice(lang, (t) => ask(t));
   useEffect(() => { askRef.current = ask; settingsLang.current = lang; }, [ask, lang]);
@@ -348,7 +421,19 @@ export function Companion() {
 
   return (
     <Frame tab={tab} setTab={setTab} settings={settings} online={online} zoneName={zoneName}>
-      {scan && <QrScanner fleet={fleet} onFound={(id) => { setScan(false); setAwake(true); setCtx(id); setFormMachine(id); ask(isHindi ? `${id} ka kya status hai?` : `What is ${id}'s status?`, true); }} onClose={() => setScan(false)} />}
+      {scan && <QrScanner fleet={fleet} onFound={(id) => { setScan(false); triggerCameraFor(id, true); }} onClose={() => setScan(false)} />}
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handlePhotoPicked(f);
+          e.target.value = "";
+        }}
+      />
 
       {tab === "settings" ? (
         <SettingsPane snap={snap} settings={settings} update={update} install={install} onTestAlert={async () => {
@@ -461,6 +546,16 @@ export function Companion() {
                 {!agent.thinking && <p className="mt-1 text-[12px] text-zinc-500">{other === "en" ? "EN" : "HI"} · {isHindi ? agent.text.en : agent.text.hi}</p>}
               </div>
             )}
+            {awaitingPhoto && !agent?.thinking && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void openScan()} className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-white">
+                  <QrCode className="size-4" /> Scan machine QR
+                </button>
+                <button type="button" onClick={() => photoInputRef.current?.click()} className="press inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-semibold text-ink shadow-[var(--shadow-border)]">
+                  <Camera className="size-4" /> {scannedQrFor ? `Snap meter photo (${scannedQrFor})` : "Snap hour-meter photo"}
+                </button>
+              </div>
+            )}
             {agent?.rec && (
               <div className="rounded-[22px] bg-white p-4 shadow-[var(--shadow-border)]">
                 <div className="flex items-center justify-between gap-2">
@@ -527,7 +622,7 @@ export function Companion() {
               )}
             </div>
             <p className="mt-2.5 text-center text-[13px] text-zinc-600">{caption}</p>
-            <form className="mt-3 flex w-full gap-2" onSubmit={(e) => { e.preventDefault(); if (!manualText.trim()) return; setAwake(true); const txt = manualText.trim(); setManualText(""); submitForemanToServer({ text: txt }); }}>
+            <form className="mt-3 flex w-full gap-2" onSubmit={(e) => { e.preventDefault(); const txt = manualText.trim(); if (!txt) return; setManualText(""); if (!WAKE_RE.test(txt)) { awakeRef.current = true; setAwake(true); } void ask(txt); }}>
               <input value={manualText} onChange={(e) => setManualText(e.target.value)} placeholder="Type update in any language…" className="h-10 min-w-0 flex-1 rounded-full bg-white/90 px-4 text-[13px] shadow-[var(--shadow-border)] outline-none" />
               <button className="press h-10 rounded-full bg-brand px-4 text-[13px] font-semibold text-ink shadow-[var(--shadow-border)]">Send</button>
             </form>
