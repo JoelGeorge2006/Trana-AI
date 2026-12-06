@@ -4,7 +4,16 @@ import { createRecognizer, speak as platformSpeak, speechSupported, type Recogni
 
 export type VoiceState = "off" | "starting" | "listening" | "hearing" | "speaking" | "unsupported" | "denied" | "offline";
 
-export const speechLang = (lang: "hi" | "en") => (lang === "hi" ? "hi-IN" : "en-IN");
+export type SpeechLang = "hi" | "en" | "bn" | "mr" | "ta" | "te";
+const LANG_TAG: Record<SpeechLang, string> = {
+  hi: "hi-IN",
+  en: "en-IN",
+  bn: "bn-IN",
+  mr: "mr-IN",
+  ta: "ta-IN",
+  te: "te-IN",
+};
+export const speechLang = (lang: SpeechLang) => LANG_TAG[lang] ?? "hi-IN";
 
 /**
  * Always-on listening: starts when the app opens (no hold-to-talk, no wake word).
@@ -12,7 +21,7 @@ export const speechLang = (lang: "hi" | "en") => (lang === "hi" ? "hi-IN" : "en-
  * silence, so we restart it while active. It pauses while the app speaks, so it
  * does not hear itself.
  */
-export function useVoice(lang: "hi" | "en", onFinal: (text: string) => void) {
+export function useVoice(lang: SpeechLang, onFinal: (text: string) => void) {
   const [state, setState] = useState<VoiceState>("off");
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);

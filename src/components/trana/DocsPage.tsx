@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDateTime } from "@/lib/util";
-import { api, usePin, useSnapshot } from "./client";
+import { api, useSnapshot } from "./client";
 import { Shell } from "./Header";
 
 async function readFile(f: File): Promise<{ text?: string; pdf_base64?: string }> {
@@ -18,7 +18,6 @@ async function readFile(f: File): Promise<{ text?: string; pdf_base64?: string }
 
 export function DocsPage() {
   const { snap, refresh } = useSnapshot();
-  const pin = usePin();
   const [kind, setKind] = useState<"contract" | "invoice" | "schedule">("invoice");
   const [contractId, setContractId] = useState("");
   const [text, setText] = useState("");
@@ -43,9 +42,8 @@ export function DocsPage() {
       <main className="mx-auto w-full max-w-3xl space-y-4 py-2">
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">Documents</h1>
-          <p className="text-sm text-gray-500">Upload real rental agreements, vendor invoices or programme exports (PDF, CSV or text). Claude Sonnet 5.5 extracts every field with a clause/row citation and a confidence score; anything under 0.80 goes to human review, and invoice lines that don&apos;t match a fleet ID are flagged, not guessed.</p>
+          <p className="text-sm text-gray-500">Upload rental agreements, vendor invoices or schedules (PDF, CSV or text). Trana extracts clauses and key terms for comparison.</p>
         </div>
-        {!pin && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Unlock with the site PIN to upload.</p>}
         <div className="space-y-3 card rounded-[22px] p-5">
           <div className="flex flex-wrap gap-2">
             {(["invoice", "contract", "schedule"] as const).map((k) => (
@@ -60,7 +58,7 @@ export function DocsPage() {
           )}
           <input type="file" accept=".pdf,.csv,.txt,.md,text/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block text-sm" />
           <Textarea placeholder="…or paste the document text" className="min-h-40 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} disabled={!!file} />
-          <Button disabled={!pin || (kind === "contract" && !contractId)} onClick={submit}>Extract with Claude</Button>
+          <Button disabled={kind === "contract" && !contractId} onClick={submit}>Extract clauses</Button>
           {msg && <p className="text-sm text-gray-600">{msg}</p>}
         </div>
         <section className="space-y-1">

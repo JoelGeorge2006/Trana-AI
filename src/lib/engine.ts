@@ -9,10 +9,9 @@ import type { Store } from "./store";
 import {
   Citation, Contract, ContractKey, Invoice, Machine, MachineSource, ScheduleActivity, Status, Tables, TYPE_LABEL,
 } from "./types";
-import { DAY, fmtDate, fmtDateTime, inr, inrRange, istDate, istMidnight, ms, round1 } from "./util";
+import { DAY, fmtDate, fmtDateTime, inr, inrRange, istDate, ms, round1 } from "./util";
 
 export const CONFIDENCE_THRESHOLD = 0.8;
-const LIVE_FRESH_MS = 3 * 60_000;
 const LIVE_STALE_MS = 15 * 60_000;
 const HORIZON_DAYS = 60;
 
@@ -25,14 +24,15 @@ export async function loadWorld(s: Store): Promise<World> {
       s.all("invoices"), s.all("usage_daily"), s.all("tag_state"), s.all("events"), s.all("photos"), s.all("actions"),
       s.all("emails"),
     ]);
-  const [packets, llm_calls, mcp_calls, agent_runs, issues, voice_logs, documents, clauses] = await Promise.all([
+  const [packets, llm_calls, mcp_calls, agent_runs, issues, voice_logs, documents, clauses, recommendations] = await Promise.all([
     s.all("packets", { latest: 40 }), s.all("llm_calls", { latest: 200 }), s.all("mcp_calls", { latest: 60 }),
     s.all("agent_runs", { latest: 30 }), s.all("issues"), s.all("voice_logs", { latest: 500 }), s.all("documents"), s.all("clauses"),
+    s.all("recommendations", { latest: 100 }),
   ]);
   return {
     sites, zones, vendors, machines, contracts, schedule, invoices, usage_daily, tag_state, events,
     photos: photos.map((p) => ({ ...p, data_url: "" })), actions, emails, packets, llm_calls, mcp_calls, agent_runs,
-    issues, voice_logs, documents, clauses,
+    issues, voice_logs, documents, clauses, recommendations,
   };
 }
 
@@ -145,6 +145,7 @@ export interface Snapshot {
   voice_logs: Tables["voice_logs"][];
   documents: Tables["documents"][];
   clauses: Tables["clauses"][];
+  recommendations: Tables["recommendations"][];
 }
 
 // -------------------------------------------------------------- helpers
@@ -198,19 +199,6 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
   }
   const hoursOn = (m: Machine, date: string) =>
     m.source === "simulated" ? simHoursOn(m, date) : usageByMachine.get(m.id)?.get(date) ?? 0;
-  const hoursBetween = (m: Machine, a: number, b: number) => {
-    let total = 0, covered = 0, days = 0;
-    for (let t = istMidnight(a); t < b; t += DAY) {
-      const d = istDate(t);
-      days++;
-      if (m.source === "simulated") { total += simHoursOn(m, d); covered++; }
-      else {
-        const h = usageByMachine.get(m.id)?.get(d);
-        if (h != null) { total += h; covered++; }
-      }
-    }
-    return { hours: round1(total), coverage: days ? covered / days : 0 };
-  };
 
   const leftSite = (id: string) => w.events.filter((e) => e.machine_id === id && e.kind === "left_site").sort((a, b) => ms(b.at) - ms(a.at))[0];
 
@@ -225,23 +213,32 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     let live: MachineView["live"] = null;
 
     if (m.offhired_at && ms(m.offhired_at) <= now) status = "offhired";
-    else if (m.source === "simulated") {
-      if (m.sim!.working) status = "working";
-      else { status = "idle"; idleSince = ms(m.sim!.last_worked_at); }
-    } else {
-      const ts = w.tag_state.find((t) => t.id === m.id);
-      if (!ts) status = "no_signal";
-      else {
-        const age = realNow - ms(ts.last_seen);
-        live = {
-          last_seen: ts.last_seen, stale: age > LIVE_STALE_MS, bat: ts.bat, rssi: ts.rssi, gw: ts.gw,
-          dev_sim: ts.gw === "DEV-SIM", on_site: ts.on_site, lat: ts.lat, lon: ts.lon,
-        };
-        if (ts.st === 1 && age < LIVE_FRESH_MS) status = "working";
-        else {
+    else {
+      // Machine operational state comes from foreman voice logs (and sample baseline when no live log exists).
+      const logs = w.voice_logs.filter((l) => l.machine_id === m.id).sort((a, b) => ms(b.created_at) - ms(a.created_at));
+      const latestLog = logs[0];
+      if (latestLog) {
+        const txt = `${latestLog.summary} ${latestLog.translation_en} ${(latestLog.extracted_points ?? []).map((p) => `${p.key}:${p.value}`).join(" ")}`.toLowerCase();
+        const stopped = latestLog.type === "issue_report" || latestLog.type === "spec_mismatch" || latestLog.type === "offhire_confirmation" || /stopped_working:true|stopped|idle|band|khadi|parked|off-hire/.test(txt);
+        if (stopped) {
           status = "idle";
-          idleSince = ms(ts.st === 1 ? ts.last_seen : ts.last_worked_at ?? ts.first_seen);
+          idleSince = ms(latestLog.created_at);
+        } else {
+          status = "working";
         }
+      } else if (m.source === "simulated" && m.sim) {
+        if (m.sim.working) status = "working";
+        else { status = "idle"; idleSince = ms(m.sim.last_worked_at); }
+      } else {
+        const ts = w.tag_state.find((t) => t.id === m.id);
+        if (ts) {
+          const age = realNow - ms(ts.last_seen);
+          live = {
+            last_seen: ts.last_seen, stale: age > LIVE_STALE_MS, bat: ts.bat, rssi: ts.rssi, gw: ts.gw,
+            dev_sim: ts.gw === "DEV-SIM", on_site: ts.on_site, lat: ts.lat, lon: ts.lon,
+          };
+        }
+        status = "no_signal";
       }
     }
     const idleDays = idleSince != null ? Math.max(0, (now - idleSince) / DAY) : 0;
@@ -311,16 +308,16 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     const T = terms(c);
     if (v.status === "offhired" || v.status === "working") continue;
     if (v.open_issue) continue; // on hold while a foreman issue is open
-    const sensorConf = v.status === "no_signal" ? 0.3 : m.source === "simulated" ? 0.92 : v.live?.stale ? 0.6 : 0.97;
-    const sensorCite: Citation =
-      m.source === "simulated"
-        ? { kind: "usage", doc_id: m.id, locator: "simulated sample-site log", quote: v.idle_since ? `No working hours since ${fmtDateTime(v.idle_since)}` : "" }
-        : { kind: "packet", doc_id: m.tag_id ?? m.id, locator: v.live ? `last packet ${fmtDateTime(v.live.last_seen)} via ${v.live.gw}` : "no packets received", quote: v.idle_since ? `Vibration below working threshold since ${fmtDateTime(v.idle_since)}` : "" };
+    const latestVoice = w.voice_logs.filter((l) => l.machine_id === m.id).sort((a, b) => ms(b.created_at) - ms(a.created_at))[0];
+    const sensorConf = v.status === "no_signal" ? 0.3 : latestVoice ? latestVoice.confidence || 0.9 : m.source === "simulated" ? 0.92 : 0.85;
+    const sensorCite: Citation = latestVoice
+      ? { kind: "usage", doc_id: latestVoice.id, locator: `foreman voice (${latestVoice.foreman_name}) · ${fmtDateTime(latestVoice.created_at)}`, quote: latestVoice.translation_en || latestVoice.summary }
+      : { kind: "usage", doc_id: m.id, locator: "sample site record", quote: v.idle_since ? `Idle since ${fmtDateTime(v.idle_since)}` : "" };
 
     if (v.status === "no_signal") {
       pushDecision({
         key: `review:nosignal:${m.id}`, type: "review", machine_id: m.id, source: m.source,
-        title: `${m.id}: no data from tag ${m.tag_id}`, summary: `Tag ${m.tag_id} has not sent any data. Trana AI does not estimate usage without data. Check that the tag has power and that the gateway is online.`,
+        title: `${m.id}: awaiting foreman voice update`, summary: `No foreman voice log recorded for ${m.id} yet. Speak "Trana AI" in the companion app to report its status.`,
         savings: null, confidence: 0.3, needs_review: true, urgency_days: 99, citations: [sensorCite], facts: {},
       });
       continue;
@@ -366,11 +363,11 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
       const hire = (d: number) => Math.ceil(d / T.cycle) * T.rate + T.mob;
       pushDecision({
         key: `move:${m.id}:${alloc.id}`, type: "move", machine_id: m.id, source: m.source,
-        title: `Move ${m.id} to ${zoneName(alloc.zone_id).split(" · ")[0]}. Do not rent.`,
-        summary: `${alloc.name} needs a ${TYPE_LABEL[m.type].toLowerCase()} from ${fmtDate(alloc.start)}. No machine is assigned to it. ${m.id} in ${zoneName(m.zone_id)} has been idle for ${v.idle_days} days. A new hire would cost ${inrRange(hire(durLow), hire(durHigh))} (estimate from the ${c?.id} rates).`,
+        title: `Move ${m.label} (${m.id}) to ${zoneName(alloc.zone_id).split(" · ")[0]} instead of renting new`,
+        summary: `${alloc.name} needs a ${TYPE_LABEL[m.type].toLowerCase()} starting ${fmtDate(alloc.start)}. ${m.label} (${m.id}) in ${zoneName(m.zone_id)} has been unused for ${v.idle_days} days. Renting another one would cost ${inrRange(hire(durLow), hire(durHigh))}.`,
         savings: { low: hire(durLow), high: hire(durHigh) }, confidence: conf, needs_review: conf < CONFIDENCE_THRESHOLD,
         urgency_days: (ms(alloc.start) - now) / DAY,
-        citations: [sensorCite, { kind: "schedule", doc_id: "programme.csv", locator: alloc.source_row, quote: `${alloc.id} ${alloc.name} · qty ${alloc.qty} · assigned: none` }, T.cite("rate_per_cycle"), T.cite("mob_demob")].filter(Boolean) as Citation[],
+        citations: [sensorCite, { kind: "schedule", doc_id: "programme.csv", locator: alloc.source_row, quote: `${alloc.name} · qty ${alloc.qty} · assigned: none` }, T.cite("rate_per_cycle"), T.cite("mob_demob")].filter(Boolean) as Citation[],
         facts: { from_zone: m.zone_id, to_zone: alloc.zone_id, activity: alloc.id, idle_days: v.idle_days },
       });
       v.decision = decisions[decisions.length - 1];
@@ -383,12 +380,12 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
       const missed = urgency < 0;
       const ncsLabel = fmtDate(v.next_cycle_start);
       const why = need
-        ? `No work needs it until ${v.next_need!.name}, between ${fmtDate(v.next_need!.p10)} and ${fmtDate(v.next_need!.p90)}.`
-        : `No activity in the programme needs it. The saving assumes it stays unused for ${HORIZON_DAYS / 2}–${HORIZON_DAYS} days.`;
+        ? `No work needs it until ${v.next_need!.name} (${fmtDate(v.next_need!.p10)}–${fmtDate(v.next_need!.p90)}).`
+        : `No upcoming work needs it for at least ${HORIZON_DAYS / 2}–${HORIZON_DAYS} days.`;
       pushDecision({
         key: `offhire:${m.id}:${istDate(ms(v.next_cycle_start))}`, type: "offhire", machine_id: m.id, source: m.source,
-        title: `Off-hire ${m.id} ${today ? "today" : `by ${fmtDate(v.notice_deadline)}`}`,
-        summary: `${m.id} has been idle for ${v.idle_days} days. ${missed ? `The notice deadline for the hire period that starts ${ncsLabel} has passed, so that period is charged. Off-hire now to stop the periods after it.` : `The next hire period starts ${ncsLabel}. The contract needs ${T.notice} day${T.notice === 1 ? "" : "s"} of notice (clause 6.1).`} ${why} Off-hiring saves ${inrRange(sLow, sHigh)}${need ? `, after the ${inr(rehire)} re-hire charge (clause 7.1)` : ""}.`,
+        title: `Return ${m.label} (${m.id}) ${today ? "today" : `by ${fmtDate(v.notice_deadline)}`}`,
+        summary: `${m.label} (${m.id}) has been unused for ${v.idle_days} days. ${missed ? `Notice for the month starting ${ncsLabel} has passed, so return it now to avoid paying for the months after.` : `The next rental month starts ${ncsLabel}, and the contract requires ${T.notice} day${T.notice === 1 ? "" : "s"} notice (Clause 6.1).`} ${why} Returning it saves ${inrRange(sLow, sHigh)}${need ? ` after the ${inr(rehire)} delivery & pickup fee (Clause 7.1)` : ""}.`,
         savings: { low: Math.max(0, sLow), high: sHigh }, confidence: conf, needs_review: conf < CONFIDENCE_THRESHOLD,
         urgency_days: urgency, citations: cites,
         facts: { idle_days: v.idle_days, next_cycle_start: v.next_cycle_start, notice_deadline: v.notice_deadline, day_rate: v.day_rate, rehire_cost: rehire, next_need: v.next_need },
@@ -397,10 +394,10 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     } else if (v.idle_days > 0.5) {
       v.decision = {
         key: `keep:${m.id}`, type: "keep", machine_id: m.id, source: m.source, status: "open",
-        title: `Keep ${m.id}`,
+        title: `Keep ${m.label} (${m.id})`,
         summary: need
-          ? `${need.name} needs it between ${fmtDate(v.next_need!.p10)} and ${fmtDate(v.next_need!.p90)}. Break-even is ${v.break_even_days} days: that much idle rent equals the ${inr(T.mob)} re-hire charge (clause 7.1). Keeping it costs less than returning and re-hiring it.`
-          : `It has been idle for ${v.idle_days} days. Trana AI recommends off-hire only after 2 idle days.`,
+          ? `${need.name} needs it between ${fmtDate(v.next_need!.p10)} and ${fmtDate(v.next_need!.p90)}. Waiting ${v.break_even_days} days costs less than the ${inr(T.mob)} delivery and pickup fee (Clause 7.1).`
+          : `It has been unused for ${v.idle_days} days. We only recommend returning a machine after 2 unused days.`,
         savings: null, confidence: conf, needs_review: conf < CONFIDENCE_THRESHOLD, urgency_days: 99, citations: cites, facts: {},
       };
     }
@@ -437,27 +434,9 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
           citations: [invCite, ...(ls ? [{ kind: "event", doc_id: m.tag_id ?? m.id, locator: `left_site ${fmtDateTime(ls.at)}`, quote: String(ls.data?.note ?? "GPS fix left site polygon") } as Citation] : []), T.cite("rate_per_cycle"), T.cite("notice_days")].filter(Boolean) as Citation[],
         });
       }
-      const H = hoursBetween(m, ms(l.billed_from), ms(l.billed_to));
-      base.sensor_hours = H.hours;
-      base.sensor_coverage = r2(H.coverage);
-      base.hour_cap = T.cap;
       const photo = w.photos.filter((p) => p.machine_id === m.id && (p.status === "read" || p.status === "needs_review")).sort((a, b) => ms(b.created_at) - ms(a.created_at))[0];
       if (photo) base.photo = { id: photo.id, reading: photo.reading ?? null, low: photo.reading_low ?? null, high: photo.reading_high ?? null, confidence: photo.confidence ?? 0, at: photo.created_at, synthetic: photo.synthetic, status: photo.status };
-
-      if (l.billed_hours != null && T.cap != null && T.ehr != null) {
-        const billedExtra = Math.max(0, l.billed_hours - T.cap);
-        const sensorExtra = Math.max(0, H.hours - T.cap);
-        const disputed = round1(billedExtra - sensorExtra);
-        if (disputed > 2) {
-          const conf = H.coverage < 0.9 ? 0.6 : m.source === "simulated" ? 0.88 : 0.93;
-          findings.push({
-            kind: "hours",
-            text: `The contract includes ${T.cap} running hours per hire period. The invoice bills ${billedExtra} extra hours. The sensor logged ${round1(sensorExtra)} extra hours (${H.hours} h in total, data on ${Math.round(H.coverage * 100)}% of days). Dispute the difference: ${disputed} h × ${inr(T.ehr)}.`,
-            amount: Math.round(disputed * T.ehr), confidence: conf,
-            citations: [invCite, { kind: m.source === "simulated" ? "usage" : "packet", doc_id: m.tag_id ?? m.id, locator: `${fmtDate(l.billed_from)}–${fmtDate(l.billed_to)} working-hour log`, quote: `${H.hours} h` }, T.cite("hour_cap"), T.cite("extra_hour_rate")].filter(Boolean) as Citation[],
-          });
-        }
-      }
+      base.hour_cap = T.cap;
       if (photo && photo.reading != null && l.meter_end != null && photo.status === "read" && (photo.confidence ?? 0) >= CONFIDENCE_THRESHOLD) {
         const hi = photo.reading_high ?? photo.reading;
         if (ms(photo.created_at) >= ms(l.billed_to) && hi < l.meter_end - 1) {
@@ -569,5 +548,6 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     issues: [...w.issues].sort((a, b) => ms(b.created_at) - ms(a.created_at)),
     voice_logs: [...w.voice_logs].sort((a, b) => ms(b.created_at) - ms(a.created_at)),
     documents: w.documents, clauses: w.clauses,
+    recommendations: [...w.recommendations].sort((a, b) => ms(b.created_at) - ms(a.created_at)),
   };
 }

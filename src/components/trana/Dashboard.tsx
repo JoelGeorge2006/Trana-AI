@@ -1,14 +1,11 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { inrCompact, inrRangeCompact } from "@/lib/util";
+import { fmtDateTime, inrCompact, inrRangeCompact } from "@/lib/util";
 import { useNow, useSnapshot, type Snapshot } from "./client";
 import { Shell } from "./Header";
 import { FleetGrid } from "./FleetGrid";
-import { ActionQueue } from "./ActionQueue";
-import { AmberConsole } from "./AmberConsole";
-import { VoiceCopilot } from "./VoiceCopilot";
-import { WorkingHours } from "./WorkingHours";
+import { RecommendationsPanel } from "./RecommendationsPanel";
 import { SiteFooter } from "./SiteFooter";
 import { cn } from "@/lib/utils";
 import { Inspector } from "./Inspector";
@@ -25,9 +22,12 @@ function Counters({ snap }: { snap: Snapshot }) {
   const sum = (x: { live: number; sim: number }) => x.live + (sim ? x.sim : 0);
   const leakPerSec = sum(t.leak_per_sec);
   const leaking = sum(t.idle_burn) + leakPerSec * Math.max(0, (now - snap.real_now) / 1000);
+  const onHire = snap.machines.filter((m) => m.status !== "offhired" && (sim || m.source === "live_tag"));
+  const working = onHire.filter((m) => m.status === "working").length;
+  const utilPct = onHire.length ? Math.round((working / onHire.length) * 100) : 0;
   const open = snap.decisions.filter((d) => (d.status === "open" || d.status === "drafted") && d.savings && d.type !== "review" && !d.needs_review && (sim || d.source === "live_tag"));
   const items: [string, string, string][] = [
-    ["Rent per day", inrCompact(sum(t.daily_burn)), "all machines on hire"],
+    ["Rent per day", inrCompact(sum(t.daily_burn)), `${utilPct}% fleet working (${working}/${onHire.length})`],
     ["Lost on idle machines", inrCompact(leaking), `${inrCompact(leakPerSec * 3600)} per hour now`],
     ["Saved, verified", inrCompact(sum(t.verified_savings)), "off-hires done, credits received"],
     ["Can still save", open.length ? inrRangeCompact(open.reduce((s, d) => s + Math.max(0, d.savings!.low), 0), open.reduce((s, d) => s + d.savings!.high, 0)) : "₹0", `${open.length} open actions`],
@@ -42,6 +42,46 @@ function Counters({ snap }: { snap: Snapshot }) {
         </div>
       ))}
     </div>
+  );
+}
+
+function ForemanVoiceCard({ snap, onSelect }: { snap: Snapshot; onSelect: (id: string) => void }) {
+  const logs = snap.voice_logs.slice(0, 4);
+  return (
+    <section className="card lift flex h-full flex-col rounded-[22px] p-5">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <div>
+          <h2 className="text-[15px] font-semibold tracking-tight">Foreman voice inputs</h2>
+          <p className="text-[11.5px] text-zinc-500">Live status &amp; spec reports from the site app</p>
+        </div>
+        <span className="num text-[12px] text-zinc-500">{snap.voice_logs.length}</span>
+      </div>
+      {logs.length === 0 ? (
+        <p className="py-6 text-center text-[13px] text-zinc-500">Say &ldquo;Trana AI&rdquo; in the mobile app to report machine updates.</p>
+      ) : (
+        <ul className="divide-y divide-black/[0.06]">
+          {logs.map((l) => (
+            <li key={l.id} className="py-2.5 first:pt-0 last:pb-0">
+              <div className="flex items-baseline justify-between gap-2 text-[11.5px]">
+                <span className="font-medium text-ink">
+                  {l.foreman_name}
+                  {l.machine_id && (
+                    <>
+                      {" · "}
+                      <button type="button" onClick={() => onSelect(l.machine_id!)} className="font-mono font-semibold text-[#b45309] hover:underline">
+                        {l.machine_id}
+                      </button>
+                    </>
+                  )}
+                </span>
+                <span className="text-zinc-400">{fmtDateTime(l.created_at)}</span>
+              </div>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-zinc-800">{l.translation_en || l.transcript}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -68,15 +108,16 @@ export function Dashboard() {
   return (
     <Shell snap={snap}>
       {error && <p className="mb-3 text-[12px] text-red-600">The last update failed ({error}). Showing older data.</p>}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="min-w-0 space-y-4">
-          <section className="stage rise rounded-[26px] p-5">
+      <div className="space-y-4">
+        {/* Row 1: Hero 3D Live Fleet Stage + Key Metrics paired cleanly with Recommendations */}
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] xl:items-stretch">
+          <section className="stage rise flex min-w-0 flex-col justify-between rounded-[26px] p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <div>
                 <h1 className="text-[26px] leading-tight font-semibold tracking-tight">Live fleet</h1>
                 <p className="mt-1 text-[13px] text-zinc-500">
                   <span className="font-mono font-semibold text-ink">{m.id}</span> · {m.label} · {m.zone_name.split(" · ")[0]} · <span style={{ color: STATUS_META[m.status].color === "transparent" ? undefined : STATUS_META[m.status].color }}>{STATUS_META[m.status].label}</span>
-                  {m.source === "live_tag" ? (m.live?.dev_sim ? " · test tag" : " · live tag") : " · sample"}
+                  {" · foreman voice"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1">
@@ -98,17 +139,14 @@ export function Dashboard() {
             )}
             <Counters snap={snap} />
           </section>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <WorkingHours m={m} />
-            <FleetGrid snap={snap} selected={m.id} onSelect={setStageId} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ActionQueue snap={snap} onOpen={(id) => open(id)} onChanged={refresh} />
-            <AmberConsole snap={snap} onChanged={refresh} />
-          </div>
+
+          <RecommendationsPanel snap={snap} onSelectMachine={(id) => { setStageId(id); open(id); }} onChanged={refresh} className="h-full" />
         </div>
-        <div className="xl:sticky xl:top-6 xl:h-[calc(100vh-48px)] xl:self-start">
-          <VoiceCopilot snap={snap} onOpen={(id) => open(id)} onRefresh={refresh} />
+
+        {/* Row 2: Foreman voice logs & Zone matrix */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch">
+          <ForemanVoiceCard snap={snap} onSelect={(id) => { setStageId(id); open(id); }} />
+          <FleetGrid snap={snap} selected={m.id} onSelect={setStageId} className="h-full" />
         </div>
       </div>
       <SiteFooter />

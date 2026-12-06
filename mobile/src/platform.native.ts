@@ -17,7 +17,7 @@ export const platform = { native: true, name: "android" as const };
 // ---------------------------------------------------------------- storage + server
 const PIN_KEY = "trana-admin-pin";
 const SERVER_KEY = "trana-server";
-const DEFAULT_SERVER = (import.meta.env.VITE_TRANA_SERVER as string | undefined) ?? "http://localhost:3000";
+const DEFAULT_SERVER = (import.meta.env.VITE_TRANA_SERVER as string | undefined) ?? "http://localhost:3001";
 export const getPin = () => localStorage.getItem(PIN_KEY) ?? "";
 export const setPin = (p: string) => { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); };
 export const getServer = () => localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;

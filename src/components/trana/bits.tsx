@@ -4,10 +4,10 @@ import type { Citation, Status } from "@/lib/types";
 
 export const STATUS_META: Record<Status, { label: string; short: string; color: string; text: string }> = {
   working: { label: "Working", short: "Working", color: "var(--st-working)", text: "text-green-700" },
-  idle: { label: "Idle, costing money", short: "Idle", color: "var(--st-idle)", text: "text-orange-700" },
-  red: { label: "Over break-even or overbilled", short: "Over break-even", color: "var(--st-red)", text: "text-red-700" },
-  offhired: { label: "Off-hired", short: "Off-hired", color: "var(--st-off)", text: "text-zinc-500" },
-  no_signal: { label: "No data from tag", short: "No data", color: "transparent", text: "text-zinc-500" },
+  idle: { label: "Unused, costing money", short: "Unused", color: "var(--st-idle)", text: "text-orange-700" },
+  red: { label: "Costing too much / overbilled", short: "Over cost", color: "var(--st-red)", text: "text-red-700" },
+  offhired: { label: "Returned", short: "Returned", color: "var(--st-off)", text: "text-zinc-500" },
+  no_signal: { label: "Awaiting foreman update", short: "No update", color: "transparent", text: "text-zinc-500" },
 };
 
 export function StatusDot({ status, className }: { status: Status; className?: string }) {

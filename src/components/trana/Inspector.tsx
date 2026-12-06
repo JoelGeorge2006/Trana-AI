@@ -1,6 +1,5 @@
 "use client";
 import { useEffect } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { fmtDate, fmtDateTime, inr, inrRange } from "@/lib/util";
 import type { Contract } from "@/lib/types";
@@ -19,48 +18,44 @@ function Section({ id, title, children }: { id?: string; title: string; children
   );
 }
 
-function Vibration({ m }: { m: MachineView }) {
-  const total = m.daily.reduce((s, d) => s + d.hours, 0);
+function ForemanReports({ snap, m }: { snap: Snapshot; m: MachineView }) {
+  const logs = snap.voice_logs.filter((l) => l.machine_id === m.id).slice(0, 4);
   return (
-    <Section id="ev-vibration" title="Vibration hours">
-      <p className="text-[12.5px] text-zinc-600">
-        {m.source === "live_tag" ? `Measured by the MPU6050 on tag ${m.tag_id}.` : "Sample data, not from hardware."} {total.toFixed(1)} working hours in 14 days.
-        {m.idle_since && ` Idle since ${fmtDateTime(m.idle_since)}.`}
-        {m.live && ` Last packet ${fmtDateTime(m.live.last_seen)} via ${m.live.gw}${m.live.stale ? " (old)" : ""}.`}
-      </p>
-      <div className="h-36 rounded-2xl bg-white p-2 shadow-[var(--shadow-border)]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={m.daily} margin={{ top: 6, right: 4, left: -26, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="oklch(0 0 0 / 0.06)" />
-            <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(8)} tick={{ fontSize: 10, fill: "#71717a" }} tickLine={false} axisLine={false} />
-            <YAxis tick={{ fontSize: 10, fill: "#a1a1aa" }} tickLine={false} axisLine={false} allowDecimals={false} />
-            <Tooltip formatter={(v) => [`${v} h`, "Working"]} labelFormatter={(d) => fmtDate(String(d))} contentStyle={{ fontSize: 12, borderRadius: 12, border: "none", boxShadow: "var(--shadow-float)" }} />
-            <Bar dataKey="hours" radius={[4, 4, 1, 1]} isAnimationActive={false}>
-              {m.daily.map((d) => <Cell key={d.date} fill={d.hours > 0 ? "#141414" : "#f2780c"} fillOpacity={d.hours > 0 ? 0.88 : 0.3} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+    <Section id="ev-vibration" title="Foreman voice reports">
+      {logs.length === 0 ? (
+        <p className="rounded-2xl bg-white px-3.5 py-3 text-[12.5px] text-zinc-500 shadow-[var(--shadow-border)]">
+          No voice logs recorded for {m.id} yet.{m.idle_since ? ` Idle since ${fmtDateTime(m.idle_since)}.` : ""}
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {logs.map((l) => (
+            <li key={l.id} className="rounded-2xl bg-white px-3.5 py-2.5 shadow-[var(--shadow-border)]">
+              <div className="flex items-baseline justify-between text-[11px] text-zinc-500">
+                <span className="font-medium text-ink">{l.foreman_name}</span>
+                <span>{fmtDateTime(l.created_at)}</span>
+              </div>
+              <p className="mt-1 text-[12.5px] leading-snug text-zinc-800">{l.translation_en || l.transcript}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   );
 }
 
 function Clauses({ c }: { c: Contract }) {
+  const terms = c.fields.filter((f) => f.value != null);
   return (
-    <Section id="ev-contract" title={`Contract clauses · ${c.id}`}>
-      <ul className="space-y-2">
-        {c.fields.filter((f) => f.value != null).map((f) => (
-          <li key={f.key} className="rounded-2xl bg-white px-3 py-2.5 shadow-[var(--shadow-border)]">
-            <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
-              <span className="text-zinc-500 capitalize">{f.key.replace(/_/g, " ")} · clause {f.clause}</span>
-              <span className="num font-semibold">{f.unit === "INR" ? inr(f.value!) : `${f.value} ${f.unit}`}</span>
-            </div>
-            <p className="mt-1 text-[12.5px] leading-snug text-zinc-700"><mark className="clause">{f.quote}</mark></p>
-            {(f.confidence < 0.8 || f.verified_quote === false) && <p className="mt-1 text-[11px] text-red-600">Confidence {f.confidence}. A person must confirm this term.</p>}
-          </li>
+    <Section id="ev-contract" title={`Key terms · ${c.id}`}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {terms.map((f) => (
+          <div key={f.key} className="rounded-xl bg-white px-3 py-2 shadow-[var(--shadow-border)]">
+            <div className="text-[10.5px] text-zinc-500 capitalize">{f.key.replace(/_/g, " ")} · cl. {f.clause}</div>
+            <div className="num text-[13px] font-semibold text-ink">{f.unit === "INR" ? inr(f.value!) : `${f.value} ${f.unit}`}</div>
+            {(f.confidence < 0.8 || f.verified_quote === false) && <div className="text-[10px] text-red-600">Needs check</div>}
+          </div>
         ))}
-      </ul>
-      <p className="text-[11px] text-zinc-500">{c.extracted_by === "seed" ? "Terms written into the sample document." : `Read by ${c.extracted_by} on ${fmtDateTime(c.extracted_at)}.`}{c.is_sample && " Sample document; vendor name is a placeholder."}</p>
+      </div>
     </Section>
   );
 }
@@ -68,6 +63,7 @@ function Clauses({ c }: { c: Contract }) {
 function PhotoAudit({ snap, m, onChanged }: { snap: Snapshot; m: MachineView; onChanged: () => void }) {
   const photo = snap.photos.filter((p) => p.machine_id === m.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const line = snap.audits.flatMap((a) => a.lines.map((l) => ({ a, l }))).find((x) => x.l.machine_id === m.id);
+  const voiceCount = snap.voice_logs.filter((l) => l.machine_id === m.id).length;
   return (
     <Section id="ev-photo" title="Hour-meter photo audit">
       <div className="flex gap-3 rounded-2xl bg-white p-3 shadow-[var(--shadow-border)]">
@@ -79,9 +75,9 @@ function PhotoAudit({ snap, m, onChanged }: { snap: Snapshot; m: MachineView; on
         )}
         <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-1.5 text-[12px]">
           <div><dt className="text-zinc-500">Photo reading</dt><dd className="num font-semibold">{photo?.reading != null ? `${photo.reading} h` : photo ? photo.status : "—"}</dd></div>
-          <div><dt className="text-zinc-500">Read by</dt><dd>{photo?.model ? `${photo.model}, conf ${photo.confidence}` : "—"}</dd></div>
-          <div><dt className="text-zinc-500">Sensor hours (invoice period)</dt><dd className="num">{line?.l.sensor_hours != null ? `${line.l.sensor_hours} h` : "—"}</dd></div>
+          <div><dt className="text-zinc-500">Foreman logs</dt><dd className="num">{voiceCount}</dd></div>
           <div><dt className="text-zinc-500">Invoice billed</dt><dd className="num">{line ? `${line.l.billed.hours != null ? `${line.l.billed.hours} h` : `${line.l.billed.days} d`} · ${line.a.number}` : "no invoice"}</dd></div>
+          <div><dt className="text-zinc-500">GPS exit</dt><dd className="num">{line?.l.gps_exit ? fmtDateTime(line.l.gps_exit) : "on site"}</dd></div>
         </dl>
       </div>
       {line && line.l.findings.filter((f) => f.kind !== "unmatched").map((f, i) => <p key={i} className="text-[12.5px] leading-snug text-red-700">{f.text}</p>)}
@@ -90,7 +86,6 @@ function PhotoAudit({ snap, m, onChanged }: { snap: Snapshot; m: MachineView; on
   );
 }
 
-/** How this machine links to the records, as one readable line. */
 function Chain({ snap, m, onSelect }: { snap: Snapshot; m: MachineView; onSelect: (id: string) => void }) {
   const act = snap.schedule.find((a) => a.id === m.next_need?.activity_id) ?? snap.schedule.find((a) => a.assigned.includes(m.id));
   const inv = snap.invoices.filter((i) => i.lines.some((l) => l.machine_id === m.id));
@@ -158,7 +153,7 @@ export function Inspector({ snap, id, section, onSelect, onClose, onChanged }: {
         <SheetHeader className="sticky top-0 z-10 bg-[#f3f2ef]/90 px-5 py-4 backdrop-blur">
           <SheetTitle className="text-[18px] tracking-tight">{m ? `${m.id} · ${m.label}` : audit ? `Invoice ${audit.number}` : id}</SheetTitle>
           <SheetDescription className="text-[12.5px]">
-            {m ? <>{STATUS_META[m.status].label} · {m.zone_name.split(" · ")[0]} · {m.vendor_name} · {m.source === "live_tag" ? "live tag" : "sample"}</> : "Vendor invoice"}
+            {m ? <>{STATUS_META[m.status].label} · {m.zone_name.split(" · ")[0]} · {m.vendor_name}</> : "Vendor invoice"}
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-7 px-5 pt-1 pb-10">
@@ -177,7 +172,7 @@ export function Inspector({ snap, id, section, onSelect, onClose, onChanged }: {
               </div>
             </Section>
           )}
-          {m && <Vibration m={m} />}
+          {m && <ForemanReports snap={snap} m={m} />}
           {m && m.status !== "working" && m.status !== "offhired" && <CostIfKept m={m} />}
           {m && c && <Clauses c={c} />}
           {m && <PhotoAudit snap={snap} m={m} onChanged={onChanged} />}

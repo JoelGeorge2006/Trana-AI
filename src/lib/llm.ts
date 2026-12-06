@@ -37,30 +37,41 @@ function explain(e: unknown) {
   const m = String((e as Error)?.message ?? e);
   if (/API key|permission|401|403/i.test(m)) return "Gemini rejected the API key";
   if (/429|quota|rate/i.test(m)) return "Gemini free-tier rate limit reached; try again in a minute";
+  if (/503|UNAVAILABLE|high demand|overloaded/i.test(m)) return "Gemini model is temporarily busy; retrying fallback model failed";
   return `Gemini error: ${m.slice(0, 200)}`;
 }
 
-/** One JSON call with a schema. */
+const isTransient = (e: unknown) => /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(String((e as Error)?.message ?? e));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One JSON call with a schema (with automatic fallback to fast model on transient 503/429). */
 async function callJSON<T>(opts: { purpose: string; model: string; system: string; parts: Part[]; schema: Record<string, unknown> }): Promise<{ data: T; model: string }> {
   if (!llmConfigured()) throw new LlmError("GEMINI_API_KEY is not set. Trana AI will not guess; the item goes to a person.");
-  const t0 = Date.now();
-  try {
-    const res = await client().models.generateContent({
-      model: opts.model,
-      contents: [{ role: "user", parts: opts.parts }],
-      config: { systemInstruction: opts.system, responseMimeType: "application/json", responseJsonSchema: opts.schema },
-    });
-    const u = res.usageMetadata;
-    await logCall(opts.purpose, opts.model, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);
-    const text = res.text;
-    if (!text) throw new LlmError("Gemini returned no text");
-    return { data: JSON.parse(text) as T, model: opts.model };
-  } catch (e) {
-    if (e instanceof LlmError) throw e;
-    const msg = e instanceof SyntaxError ? "Gemini returned invalid JSON" : explain(e);
-    await logCall(opts.purpose, opts.model, t0, false, 0, 0, msg);
-    throw new LlmError(msg);
+  const candidates = opts.model === MODELS.reason ? [MODELS.reason, MODELS.fast] : [opts.model];
+  let lastErr: unknown = null;
+  for (const m of candidates) {
+    const t0 = Date.now();
+    try {
+      const res = await client().models.generateContent({
+        model: m,
+        contents: [{ role: "user", parts: opts.parts }],
+        config: { systemInstruction: opts.system, responseMimeType: "application/json", responseJsonSchema: opts.schema },
+      });
+      const u = res.usageMetadata;
+      await logCall(opts.purpose, m, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);
+      const text = res.text;
+      if (!text) throw new LlmError("Gemini returned no text");
+      return { data: JSON.parse(text) as T, model: m };
+    } catch (e) {
+      lastErr = e;
+      if (e instanceof LlmError) throw e;
+      const msg = e instanceof SyntaxError ? "Gemini returned invalid JSON" : explain(e);
+      await logCall(opts.purpose, m, t0, false, 0, 0, msg);
+      if (isTransient(e) && m !== candidates[candidates.length - 1]) continue;
+      throw new LlmError(msg);
+    }
   }
+  throw new LlmError(explain(lastErr));
 }
 
 export type DocInput = { text: string } | { pdf_base64: string };
@@ -228,26 +239,38 @@ export async function parseRequest(text: string, fleet: string[], invoices: stri
 export interface AgentTool { name: string; description: string; parameters: Record<string, unknown>; run: (args: Record<string, unknown>) => Promise<unknown> }
 export interface AgentStep { tool: string; args: Record<string, unknown>; result: unknown; ms: number }
 
-/** Gemini agent loop: the model calls tools until it can answer. Every step is returned for display. */
+/** Gemini agent loop: the model calls tools until it can answer. Falls back to fast model on transient 503/429. */
 export async function runAgent(system: string, history: Content[], tools: AgentTool[], maxSteps = 6) {
   if (!llmConfigured()) throw new LlmError("GEMINI_API_KEY is not set.");
   const contents: Content[] = [...history];
   const steps: AgentStep[] = [];
   const decl = tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters }));
+  let activeModel: string = MODELS.reason;
   for (let i = 0; i < maxSteps; i++) {
-    const t0 = Date.now();
     let res;
-    try {
-      res = await client().models.generateContent({ model: MODELS.reason, contents, config: { systemInstruction: system, tools: [{ functionDeclarations: decl }] } });
-    } catch (e) {
-      await logCall("chat_agent", MODELS.reason, t0, false, 0, 0, explain(e));
-      throw new LlmError(explain(e));
+    const tryModels = activeModel === MODELS.reason ? [MODELS.reason, MODELS.fast, MODELS.fast] : [MODELS.fast, MODELS.fast];
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < tryModels.length; attempt++) {
+      const m = tryModels[attempt];
+      const t0 = Date.now();
+      try {
+        res = await client().models.generateContent({ model: m, contents, config: { systemInstruction: system, tools: [{ functionDeclarations: decl }] } });
+        activeModel = m;
+        const u = res.usageMetadata;
+        await logCall("chat_agent", m, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);
+        lastErr = null;
+        break;
+      } catch (e) {
+        lastErr = e;
+        await logCall("chat_agent", m, t0, false, 0, 0, explain(e));
+        if (!isTransient(e)) throw new LlmError(explain(e));
+        if (attempt > 0) await wait(600);
+      }
     }
-    const u = res.usageMetadata;
-    await logCall("chat_agent", MODELS.reason, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);
+    if (!res || lastErr) throw new LlmError(explain(lastErr));
     const calls = res.functionCalls ?? [];
     const modelContent = res.candidates?.[0]?.content;
-    if (!calls.length) return { text: res.text ?? "", steps, model: MODELS.reason };
+    if (!calls.length) return { text: res.text ?? "", steps, model: activeModel };
     if (modelContent) contents.push(modelContent);
     const responses: Part[] = [];
     for (const c of calls) {
@@ -259,5 +282,159 @@ export async function runAgent(system: string, history: Content[], tools: AgentT
     }
     contents.push({ role: "user", parts: responses });
   }
-  return { text: "I stopped after several tool calls without a final answer. Please narrow the question.", steps, model: MODELS.reason };
+  return { text: "I stopped after several tool calls without a final answer. Please narrow the question.", steps, model: activeModel };
+}
+
+// ------------------------------------------------------------------ foreman voice + form → clause comparison
+export interface ForemanAnalysis {
+  transcript: string;
+  language: string;
+  translation_en: string;
+  summary: string;
+  type: LogType;
+  machine_id: string | null;
+  extracted_points: { key: string; value: string }[];
+  compared_clauses: { doc_title: string; clause: string; page: number | null; quote: string }[];
+  comparison_summary: string;
+  recommendation: string;
+  reply_hi: string;
+  reply_en: string;
+  action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
+  confidence: number;
+}
+
+export async function analyzeForemanWithClauses(input: {
+  text?: string;
+  audio?: { base64: string; mimeType: string };
+  form?: Record<string, unknown>;
+  machines: { id: string; label: string; type: string; zone_id: string }[];
+  clauses: { doc_title: string; number: string; heading: string; text: string; page: number | null; topic: string; machine_id?: string }[];
+}) {
+  const fleetIds = input.machines.map((m) => m.id);
+  const parts: Part[] = [];
+  if (input.audio) parts.push({ inlineData: { mimeType: input.audio.mimeType, data: input.audio.base64 } });
+  parts.push({
+    text: JSON.stringify({
+      foreman_voice_text: input.text ?? "",
+      form_inputs: input.form ?? {},
+      fleet: input.machines,
+      signed_clauses: input.clauses.slice(0, 80),
+    }),
+  });
+  const schema = {
+    type: "object",
+    required: [
+      "transcript", "language", "translation_en", "summary", "type", "machine_id",
+      "extracted_points", "compared_clauses", "comparison_summary", "recommendation",
+      "reply_hi", "reply_en", "action", "confidence",
+    ],
+    properties: {
+      transcript: { type: "string" },
+      language: { type: "string" },
+      translation_en: { type: "string" },
+      summary: { type: "string" },
+      type: { type: "string", enum: [...LOG_TYPES] },
+      machine_id: STR_OR_NULL,
+      extracted_points: {
+        type: "array",
+        items: { type: "object", required: ["key", "value"], properties: { key: { type: "string" }, value: { type: "string" } } },
+      },
+      compared_clauses: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["doc_title", "clause", "page", "quote"],
+          properties: { doc_title: { type: "string" }, clause: { type: "string" }, page: { type: ["integer", "null"] }, quote: { type: "string" } },
+        },
+      },
+      comparison_summary: { type: "string" },
+      recommendation: { type: "string" },
+      reply_hi: { type: "string" },
+      reply_en: { type: "string" },
+      action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
+      confidence: { type: "number" },
+    },
+  };
+  const { data, model } = await callJSON<ForemanAnalysis>({
+    purpose: "foreman_clause_compare",
+    model: MODELS.reason,
+    schema,
+    system:
+      "You process construction foreman inputs (voice in any language: Hindi, Hinglish, English, Bengali, Tamil, Telugu, Marathi, etc., plus optional form fields). " +
+      "1) Extract structured data points (machine, stopped working, specification changes/mismatch, damage, hours/meter, reason). " +
+      "2) Compare those extracted data points and form inputs directly against the provided signed_clauses (monthly rate, rental period, notice days, delivery & pickup fees, running hours, specification, damage terms). " +
+      "3) Cite the exact compared_clauses verbatim from signed_clauses (doc_title, clause number, page, quote). If no clause matches, leave compared_clauses empty and say so. " +
+      "4) Write comparison_summary and recommendation in plain, everyday English (no legal or commercial jargon like 'mobilisation', 'demobilisation', 'pro-rated', or 're-hire'), always using the machine's full name and ID (for example, '10 m Scissor Lift (SL-07)'). Also give short spoken confirmations in Hinglish/Hindi (reply_hi) and English (reply_en). " +
+      `machine_id must be one of ${fleetIds.join(", ")} or null.`,
+    parts,
+  });
+  if (data.machine_id && !fleetIds.includes(data.machine_id)) data.machine_id = null;
+  return { ...data, model };
+}
+
+export interface DocumentClauseSummary {
+  key_points: { label: string; value: string; clause: string }[];
+  machine_id: string | null;
+  foreman_name: string;
+  foreman_input: string;
+  comparison_summary: string;
+  recommendation: string;
+  action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
+  compared_clauses: { doc_title: string; clause: string; page: number | null; quote: string }[];
+  confidence: number;
+}
+
+/** Feed extracted document clauses + foreman voice logs into Gemini to produce an actionable site recommendation. */
+export async function analyzeClausesForRecommendation(input: {
+  docTitle: string;
+  machineId?: string;
+  clauses: { doc_title: string; number: string; heading: string; text: string; page: number | null; topic: string }[];
+  voiceLogs: { id: string; foreman_id: string; foreman_name: string; machine_id: string | null; zone_id: string; translation_en: string; transcript: string }[];
+  machines: { id: string; label: string; zone_id: string }[];
+}) {
+  const fleetIds = input.machines.map((m) => m.id);
+  const { data, model } = await callJSON<DocumentClauseSummary>({
+    purpose: `doc_to_gemini ${input.docTitle}`,
+    model: MODELS.reason,
+    schema: {
+      type: "object",
+      required: ["key_points", "machine_id", "foreman_name", "foreman_input", "comparison_summary", "recommendation", "action", "compared_clauses", "confidence"],
+      properties: {
+        key_points: {
+          type: "array",
+          items: { type: "object", required: ["label", "value", "clause"], properties: { label: { type: "string" }, value: { type: "string" }, clause: { type: "string" } } },
+        },
+        machine_id: STR_OR_NULL,
+        foreman_name: { type: "string" },
+        foreman_input: { type: "string" },
+        comparison_summary: { type: "string" },
+        recommendation: { type: "string" },
+        action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
+        compared_clauses: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["doc_title", "clause", "page", "quote"],
+            properties: { doc_title: { type: "string" }, clause: { type: "string" }, page: { type: ["integer", "null"] }, quote: { type: "string" } },
+          },
+        },
+        confidence: { type: "number" },
+      },
+    },
+    system:
+      "You extract the 3-5 most important commercial/operational terms from rental contract clauses (notice period, monthly rate, hour cap, extra-hour charge, delivery/pickup fee, specification) as key_points, " +
+      "and compare them directly against the provided foreman voice updates. Write plain, everyday English (no heavy legal/commercial jargon) using full machine names + IDs and real foreman names. " +
+      `machine_id must be one of ${fleetIds.join(", ")} or null. Cite exact clauses from the document in compared_clauses.`,
+    parts: [{
+      text: JSON.stringify({
+        document_title: input.docTitle,
+        linked_machine_id: input.machineId ?? null,
+        clauses: input.clauses.slice(0, 40),
+        recent_foreman_voice_logs: input.voiceLogs.slice(0, 12),
+        machines: input.machines,
+      }),
+    }],
+  });
+  if (data.machine_id && !fleetIds.includes(data.machine_id)) data.machine_id = input.machineId ?? null;
+  return { ...data, model };
 }

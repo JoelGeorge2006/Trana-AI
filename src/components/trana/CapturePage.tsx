@@ -4,14 +4,13 @@ import { Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtDateTime } from "@/lib/util";
-import { api, usePin, useSnapshot } from "./client";
+import { api, useSnapshot } from "./client";
 import { Shell } from "./Header";
 import { Confidence } from "./bits";
 import { fileToDataUrl, syntheticMeter } from "./imaging";
 
 export function CapturePage() {
   const { snap, refresh } = useSnapshot();
-  const pin = usePin();
   const [machine, setMachine] = useState("");
   const [preview, setPreview] = useState<{ url: string; synthetic: boolean } | null>(null);
   const [synth, setSynth] = useState("");
@@ -35,9 +34,8 @@ export function CapturePage() {
       <main className="mx-auto w-full max-w-lg space-y-4 py-2">
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">Hour-meter photo</h1>
-          <p className="text-sm text-gray-500">Foreman: pick the machine, photograph its hour meter. Trana AI reads it and compares it with the sensor log and the vendor&apos;s invoice.</p>
+          <p className="text-sm text-gray-500">Pick the machine and photograph its hour meter so Trana can verify the reading against the signed agreement.</p>
         </div>
-        {!pin && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Unlock with the site PIN (top right) to upload.</p>}
         <select className="h-10 w-full rounded-full bg-white px-4 shadow-[var(--shadow-border)] text-sm" value={machine} onChange={(e) => setMachine(e.target.value)}>
           <option value="">Select machine…</option>
           {machines.map((m) => <option key={m.id} value={m.id}>{m.id} · {m.label} · {m.zone_name}{m.source === "simulated" ? " (simulated)" : ""}</option>)}
@@ -59,7 +57,7 @@ export function CapturePage() {
           <div className="space-y-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={preview.url} alt="Hour meter preview" className="w-full rounded-xl border" />
-            <Button className="w-full" disabled={!machine || !pin} onClick={send}>Send for reading{preview.synthetic ? " (synthetic)" : ""}</Button>
+            <Button className="w-full" disabled={!machine} onClick={send}>Send for reading{preview.synthetic ? " (synthetic)" : ""}</Button>
           </div>
         )}
         {msg && <p className="text-sm text-gray-600">{msg}</p>}

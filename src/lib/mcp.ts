@@ -70,6 +70,19 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "get_foreman_recommendations",
+    title: "Foreman voice & form inputs compared against clauses",
+    description: "Returns foreman voice logs and form inputs, the extracted structured data points, matched signed agreement clauses, and the AI recommendations generated from comparing both.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        machine_id: { type: "string", description: "Optional machine ID, e.g. SL-07" },
+        limit: { type: "number", description: "Max items to return (default 6)" },
+      },
+      additionalProperties: false,
+    },
+  },
 ] as const;
 
 const envelope = (snap: Snapshot, data: unknown, confidence: number, citations: Citation[], extra: Record<string, unknown> = {}) => ({
@@ -105,12 +118,16 @@ export async function callTool(name: string, args: Record<string, unknown>) {
       const v = snap.machines.find((m) => m.id === id);
       if (!v) return envelope(snap, { error: `No machine ${args.machine_id} on hire at this site`, known: snap.machines.map((m) => m.id) }, 0, [], { needs_review: true });
       const c = snap.contracts.find((x) => x.id === v.contract_id);
+      const voiceLogs = snap.voice_logs.filter((l) => l.machine_id === v.id).slice(-5);
+      const recs = snap.recommendations.filter((r) => r.machine_id === v.id).slice(0, 3);
       const data = {
         id: v.id, label: v.label, type: v.type, data_source: v.source, status: v.status, zone: v.zone_name, vendor: v.vendor_name,
         on_hire_from: v.on_hire_from, offhired_at: v.offhired_at ?? null, idle_since: v.idle_since, idle_days: v.idle_days,
         day_rate_inr: Math.round(v.day_rate), idle_burn_inr: v.idle_burn, rehire_cost_inr: v.rehire_cost, break_even_days: v.break_even_days,
         next_cycle_start: v.next_cycle_start, notice_deadline: v.notice_deadline, next_need: v.next_need, idle_burn_forecast_inr: v.burn_forecast,
-        working_hours_14d: v.daily, live_tag: v.live, contract_terms: c?.fields.map((f) => ({ key: f.key, value: f.value, unit: f.unit, clause: f.clause, confidence: f.confidence, extracted_by: f.source })),
+        foreman_voice_logs: voiceLogs.map((l) => ({ foreman: l.foreman_name, transcript: l.translation_en, type: l.type, at: l.created_at })),
+        recommendations: recs.map((r) => ({ recommendation: r.recommendation, action: r.action, clauses: r.compared_clauses, confidence: r.confidence })),
+        contract_terms: c?.fields.map((f) => ({ key: f.key, value: f.value, unit: f.unit, clause: f.clause, confidence: f.confidence, extracted_by: f.source })),
         decision: v.decision ? slimDecision(v.decision) : null,
       };
       const conf = v.decision?.confidence ?? (v.status === "no_signal" ? 0.3 : v.contract_conf);
@@ -127,7 +144,7 @@ export async function callTool(name: string, args: Record<string, unknown>) {
         : null;
       return envelope(snap, {
         invoice: a.number, is_sample: a.is_sample, disputed_total_inr: a.disputed_total,
-        lines: a.lines.map((l) => ({ line: l.line_no, machine_id: l.machine_id, raw_ref: l.raw_ref, billed: l.billed, sensor_hours: l.sensor_hours, sensor_coverage: l.sensor_coverage, hour_cap: l.hour_cap, photo_reading: l.photo, gps_exit: l.gps_exit, findings: l.findings.map((f) => ({ kind: f.kind, text: f.text, amount: f.amount, confidence: f.confidence })) })),
+        lines: a.lines.map((l) => ({ line: l.line_no, machine_id: l.machine_id, raw_ref: l.raw_ref, billed: l.billed, hour_cap: l.hour_cap, photo_reading: l.photo, gps_exit: l.gps_exit, findings: l.findings.map((f) => ({ kind: f.kind, text: f.text, amount: f.amount, confidence: f.confidence })) })),
         dispute_draft: draft, unmatched_lines: findings.filter((f) => f.kind === "unmatched").map((f) => f.line),
       }, a.confidence, findings.flatMap((f) => f.citations));
     }
@@ -155,6 +172,41 @@ export async function callTool(name: string, args: Record<string, unknown>) {
       return envelope(snap, { matches: hits, note: hits.length ? undefined : "No clause matches. Do not assume a term that is not written." }, hits.length ? 0.9 : 0.5,
         hits.map((h) => ({ kind: "contract" as const, doc_id: h.document, locator: `clause ${h.clause}${h.page ? `, page ${h.page}` : ""}`, quote: h.text })));
     }
+    case "get_foreman_recommendations": {
+      const mid = args.machine_id ? String(args.machine_id).toUpperCase().replace(/^([A-Z]+)(\d)/, "$1-$2") : null;
+      const limit = Math.min(Math.max(Number(args.limit ?? 6), 1), 15);
+      const list = snap.recommendations.filter((r) => !mid || r.machine_id === mid).slice(0, limit);
+      const items = list.map((r) => {
+        const vl = snap.voice_logs.find((v) => v.id === r.voice_log_id);
+        return {
+          id: r.id,
+          foreman: r.foreman_name,
+          machine_id: r.machine_id,
+          voice_and_form_input: r.foreman_input,
+          translation_en: vl?.translation_en ?? r.foreman_input,
+          extracted_data_points: r.extracted_points,
+          matched_clauses: r.compared_clauses,
+          comparison_summary: r.comparison_summary,
+          recommendation: r.recommendation,
+          action: r.action,
+          confidence: r.confidence,
+          analyzed_by: r.model,
+        };
+      });
+      const conf = items.length ? Math.min(...items.map((x) => x.confidence)) : 1;
+      const cites: Citation[] = list.flatMap((r) => r.compared_clauses.map((c) => ({
+        kind: "contract" as const,
+        doc_id: c.doc_title,
+        locator: `clause ${c.clause}${c.page ? `, page ${c.page}` : ""}`,
+        quote: c.quote,
+      })));
+      return envelope(snap, {
+        pipeline: "voice_and_form -> data_points -> clause_match -> ai_recommendation",
+        count: items.length,
+        recommendation: items[0]?.recommendation ?? "No active foreman recommendations.",
+        items,
+      }, conf, cites.slice(0, 20));
+    }
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
   }
@@ -174,7 +226,7 @@ async function handleOne(req: RpcReq, caller: string, note?: string) {
           protocolVersion: SUPPORTED.includes(asked) ? asked : MCP_PROTOCOL,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "trana-ai", title: "Trana AI — rental equipment off-hire intelligence", version: "0.1.0" },
-          instructions: "Call get_actions for the decision queue, find_idle_equipment before raising a rental PO, audit_invoice before paying a rental invoice. Respect needs_review=true: hand those to a human.",
+          instructions: "Call get_foreman_recommendations for foreman voice/form vs clause recommendations, get_actions for the decision queue, find_idle_equipment before raising a rental PO, audit_invoice before paying a rental invoice. Respect needs_review=true: hand those to a human.",
         });
       }
       case "ping":

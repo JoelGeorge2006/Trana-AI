@@ -1,4 +1,5 @@
 import { approveEmail, createDisputeDraft, createOffhireDraft, setDecisionStatus } from "@/lib/actions";
+import { foremanForZone, SITE_MANAGER_NAME } from "@/lib/foremen";
 import { bad, requirePin } from "@/lib/auth";
 import { inr } from "@/lib/util";
 
@@ -12,7 +13,7 @@ export async function POST(req: Request) {
   const deny = requirePin(req);
   if (deny) return deny;
   const b = (await req.json().catch(() => null)) as { op?: string; machine_id?: string; invoice_id?: string; key?: string; role?: string } | null;
-  const who = b?.role === "pm" ? "PM-01" : "FM-01";
+  const who = b?.role === "pm" ? SITE_MANAGER_NAME : foremanForZone().name;
   try {
     if (b?.op === "offhire" && b.machine_id) {
       const draft = await createOffhireDraft(b.machine_id, { trigger: "app", decisionKey: b.key });

@@ -115,7 +115,7 @@ export function machineReply(snap: Snapshot, id: string): Reply {
   if (m.status === "offhired")
     return { ...base, hi: `${id} off-hire ho chuka hai.`, en: `${id} is already off-hired.` };
   if (m.status === "working")
-    return { ...base, hi: `${id} ${what} abhi kaam kar raha hai. Aaj ${m.hours_today} ghante chala.`, en: `${id} (${what}) is working now. It has run ${m.hours_today} hours today.`, card: { kind: "info", title: `${id} is working`, value: `${m.hours_today} h today`, tone: "neutral", meta: machineMeta(snap, m), actionable: false } };
+    return { ...base, hi: `${id} ${what} abhi kaam kar raha hai.`, en: `${id} (${what}) is working now per foreman voice logs.`, card: { kind: "info", title: `${id} is working`, value: "Active", tone: "neutral", meta: machineMeta(snap, m), actionable: false } };
   if (d?.type === "offhire" && d.savings && !d.needs_review) {
     const save = inrRange(d.savings.low, d.savings.high);
     const need = m.next_need ? `${fmtDate(m.next_need.p10)} tak koi kaam nahi` : "Schedule mein aage koi kaam nahi";

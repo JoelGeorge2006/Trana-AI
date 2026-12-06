@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, usePin, useSnapshot } from "./client";
+import { api, useSnapshot } from "./client";
 import Link from "next/link";
 import { Shell } from "./Header";
 import { UnderTheHood } from "./UnderTheHood";
@@ -20,10 +20,11 @@ function Card({ title, children, desc }: { title: string; desc?: string; childre
 
 export function AdminPage() {
   const { snap, refresh } = useSnapshot();
-  const pin = usePin();
   const [days, setDays] = useState("6");
   const [msg, setMsg] = useState<string | null>(null);
   const [wsec, setWsec] = useState<Record<string, number>>({ SL07: 0, DG02: 0 });
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
+  const origin = mounted ? window.location.origin : "";
   const op = async (body: Record<string, unknown>, ok = "Done") => {
     setMsg("Working…");
     try { const r = await api<Record<string, unknown>>("/api/admin", body); setMsg(`${ok}${r && "resumed" in r ? `: ${JSON.stringify(r.resumed)}` : ""}`); refresh(); }
@@ -38,8 +39,10 @@ export function AdminPage() {
   return (
     <Shell snap={snap}>
       <main className="mx-auto w-full max-w-3xl space-y-4 py-2">
-        <h1 className="text-[28px] font-semibold tracking-tight">Admin</h1>
-        {!pin && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Unlock with the site PIN (top right) to use these controls.</p>}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-[28px] font-semibold tracking-tight">Admin</h1>
+          <span className="rounded-full bg-green-100 px-3 py-1 text-[11.5px] font-medium text-green-800">Full admin access active</span>
+        </div>
         {msg && <p className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs text-gray-700">{msg}</p>}
 
         <Card title="Time shift (demo: “let's skip ahead six days”)" desc="Moves the site clock forward so the agent re-evaluates idle time, notice deadlines and hire periods. A banner shows on every page while shifted.">
@@ -52,7 +55,7 @@ export function AdminPage() {
         </Card>
 
         <Card title="Gateway" desc="The ESP32 gateway POSTs each tag packet to /api/ingest with Authorization: Bearer <token>. Tokens live in the GATEWAY_TOKENS env var (GW-01:secret).">
-          <pre className="overflow-x-auto rounded-lg bg-gray-900 p-3 text-[11px] text-gray-100">{`curl -X POST ${typeof window !== "undefined" ? window.location.origin : ""}/api/ingest \\
+          <pre className="overflow-x-auto rounded-lg bg-gray-900 p-3 text-[11px] text-gray-100">{`curl -X POST ${origin}/api/ingest \\
   -H "Authorization: Bearer $GATEWAY_TOKEN" -H "Content-Type: application/json" \\
   -d '{"id":"SL07","st":1,"wsec":15840,"lat":19.0670,"lon":72.8665,"fix":1,"btn":0,"seq":213,"bat":87,"rssi":-71}'`}</pre>
           {sl?.live && <p className="text-xs text-gray-500">SL-07 last seen {new Date(sl.live.last_seen).toLocaleString("en-IN")} via {sl.live.gw}</p>}
@@ -88,7 +91,7 @@ export function AdminPage() {
         </Card>
         <Card title="Other tools" desc="Upload real contracts, invoices or schedules for Claude to read, or use the web version of the phone app.">
           <div className="flex flex-wrap gap-4 text-[13px] font-medium">
-            <Link href="/docs" className="underline-offset-2 hover:underline">Documents</Link>
+            <Link href="/documents" className="underline-offset-2 hover:underline">Documents</Link>
             <Link href="/capture" className="underline-offset-2 hover:underline">Hour-meter photo (web)</Link>
             <Link href="/app" className="underline-offset-2 hover:underline">Companion app (web)</Link>
           </div>

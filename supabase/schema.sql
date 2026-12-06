@@ -1,6 +1,7 @@
--- Trana AI schema. Run once in Supabase → SQL Editor.
--- Every table stores one JSON document per row; the app's typed store (src/lib/store.ts) owns the shape.
--- Writes happen only server-side with the service-role key. The anon key can only SELECT (for Realtime).
+-- Trana AI schema (24 JSONB document tables). Run once in Supabase -> SQL Editor.
+-- Writes happen only server-side with SUPABASE_SERVICE_ROLE_KEY (service role bypasses RLS).
+-- Operational dashboard tables allow anon SELECT for Supabase Realtime subscriptions;
+-- sensitive tables (users, blobs) have RLS enabled with NO anon policy.
 
 create table if not exists public.sites (
   id text primary key,
@@ -170,10 +171,81 @@ alter table public.agent_runs enable row level security;
 drop policy if exists "public read" on public.agent_runs;
 create policy "public read" on public.agent_runs for select to anon using (true);
 
+-- v2/v3 tables: accounts, foreman voice logs, recommendations, issues, documents, clauses, blobs
+create table if not exists public.users (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists users_created_at_idx on public.users (created_at);
+alter table public.users enable row level security;
+-- No anon SELECT policy on users (contains password_hash).
+
+create table if not exists public.blobs (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists blobs_created_at_idx on public.blobs (created_at);
+alter table public.blobs enable row level security;
+-- No anon SELECT policy on blobs; served authenticated via /api/blobs/[id].
+
+create table if not exists public.voice_logs (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists voice_logs_created_at_idx on public.voice_logs (created_at);
+alter table public.voice_logs enable row level security;
+drop policy if exists "public read" on public.voice_logs;
+create policy "public read" on public.voice_logs for select to anon using (true);
+
+create table if not exists public.recommendations (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists recommendations_created_at_idx on public.recommendations (created_at);
+alter table public.recommendations enable row level security;
+drop policy if exists "public read" on public.recommendations;
+create policy "public read" on public.recommendations for select to anon using (true);
+
+create table if not exists public.issues (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists issues_created_at_idx on public.issues (created_at);
+alter table public.issues enable row level security;
+drop policy if exists "public read" on public.issues;
+create policy "public read" on public.issues for select to anon using (true);
+
+create table if not exists public.documents (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists documents_created_at_idx on public.documents (created_at);
+alter table public.documents enable row level security;
+drop policy if exists "public read" on public.documents;
+create policy "public read" on public.documents for select to anon using (true);
+
+create table if not exists public.clauses (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists clauses_created_at_idx on public.clauses (created_at);
+alter table public.clauses enable row level security;
+drop policy if exists "public read" on public.clauses;
+create policy "public read" on public.clauses for select to anon using (true);
+
 -- Realtime: push row changes to open dashboards.
 do $$ begin
   begin alter publication supabase_realtime add table public.packets; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.tag_state; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.voice_logs; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.recommendations; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.emails; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.mcp_calls; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.agent_runs; exception when duplicate_object then null; end;

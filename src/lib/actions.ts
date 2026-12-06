@@ -1,6 +1,7 @@
 import { compute, loadWorld, type MachineView, type Snapshot } from "./engine";
 import { draftEmail, extractContract, extractInvoice, extractSchedule, llmConfigured, readHourMeter, type DocInput } from "./llm";
 import { ensureSeeded, getStore } from "./store";
+import { foremanForZone } from "./foremen";
 import type { AgentRun, Email, Invoice, MachineType, ScheduleActivity } from "./types";
 import { DAY, fmtDate, fmtDateTime, inr, inrRange, inPolygon, istDate, ms, uid } from "./util";
 
@@ -66,12 +67,9 @@ export async function ingestPacket(p: RawPacket, gwFromToken: string) {
 // ------------------------------------------------------------------ off-hire draft
 function usageCsv(v: MachineView) {
   return [
-    "machine,date_ist,working_hours,source",
-    ...v.daily.map((d) => `${v.id},${d.date},${d.hours},${v.source === "live_tag" ? `tag ${v.tag_id}` : "simulated sample log"}`),
-    "",
-    `# idle_since,${v.idle_since ?? ""}`,
-    `# last_packet,${v.live?.last_seen ?? ""}`,
-    `# last_gps,${v.live?.lat ?? ""} ${v.live?.lon ?? ""},zone ${v.zone_id}`,
+    "machine,status,idle_since,source",
+    `${v.id},${v.status},${v.idle_since ?? ""},foreman voice logs`,
+    `# zone,${v.zone_id}`,
   ].join("\n");
 }
 
@@ -97,9 +95,8 @@ export async function createOffhireDraft(machineId: string, o: { trigger: Email[
     notice_given: fmtDateTime(snap.site_now), off_hire_effective: fmtDate(effective),
     collection_request: `Please collect from ${v.zone_name}`,
     idle_since: v.idle_since ? fmtDateTime(v.idle_since) : "n/a",
-    working_hours_last_14_days: v.daily.reduce((s, x) => s + x.hours, 0).toFixed(1),
-    trigger: o.trigger === "button" ? `Foreman FM-01 pressed the off-hire button on tag ${v.tag_id} (seq ${o.seq}, gateway ${o.gw})` : "Approved from Trana AI dashboard",
-    attachment: `${v.id}-usage-log.csv`,
+    trigger: o.trigger === "button" ? `${foremanForZone(v.zone_id).name} requested return (${o.gw})` : "Approved from Trana AI dashboard / foreman voice app",
+    attachment: `${v.id}-foreman-log.csv`,
   };
   const body = [
     `Dear ${vendor.name} hire desk,`,
@@ -108,7 +105,7 @@ export async function createOffhireDraft(machineId: string, o: { trigger: Email[
     ``,
     `Notice given: ${facts.notice_given}. With the ${notice?.value ?? "?"}-day notice period, off-hire is effective ${facts.off_hire_effective}. ${facts.collection_request}.`,
     ``,
-    `Our tag log shows the machine idle since ${facts.idle_since} (${facts.working_hours_last_14_days} working hours in the last 14 days). The usage log is attached.`,
+    `Foreman site logs confirm the machine has been idle since ${facts.idle_since}. The site log is attached.`,
     ``,
     `Please confirm collection date.`,
     ``,
@@ -136,13 +133,13 @@ export async function createDisputeDraft(invoiceId: string) {
   const facts = {
     invoice: a.number, vendor: vendor.name, total_disputed: inr(a.disputed_total),
     lines: lines.map((l) => ({ line: l.line_no, asset: l.raw_ref, findings: l.findings.filter((f) => f.kind !== "unmatched").map((f) => ({ finding: f.text, amount: inr(f.amount), evidence: f.citations.map((c) => `${c.doc_id} ${c.locator}${c.quote ? `: ${c.quote}` : ""}`) })) })),
-    request: "Issue a credit note for the disputed amount or provide your own evidence within 7 days.",
+    request: "Please issue a refund or credit for the overcharged amount, or share supporting records within 7 days.",
     attachment: `${a.number}-evidence.csv`,
   };
   const csv = [
-    "invoice,line,asset,billed_from,billed_to,billed_days,billed_hours,meter_end_claimed,sensor_hours,photo_reading,gps_exit,finding,amount_inr",
+    "invoice,line,asset,billed_from,billed_to,billed_days,billed_hours,meter_end_claimed,photo_reading,gps_exit,finding,amount_inr",
     ...lines.flatMap((l) => l.findings.filter((f) => f.kind !== "unmatched").map((f) =>
-      [a.number, l.line_no, l.raw_ref, istDate(l.billed.from), istDate(l.billed.to), l.billed.days, l.billed.hours ?? "", l.billed.meter_end ?? "", l.sensor_hours ?? "", l.photo?.reading ?? "", l.gps_exit ?? "", `"${f.text.replace(/"/g, "'")}"`, f.amount].join(","))),
+      [a.number, l.line_no, l.raw_ref, istDate(l.billed.from), istDate(l.billed.to), l.billed.days, l.billed.hours ?? "", l.billed.meter_end ?? "", l.photo?.reading ?? "", l.gps_exit ?? "", `"${f.text.replace(/"/g, "'")}"`, f.amount].join(","))),
   ].join("\n");
   const body = [
     `Dear ${vendor.name} accounts team,`,

@@ -9,11 +9,12 @@ export const maxDuration = 60;
  * sequence of questions is scripted. Every call is logged to the MCP console.
  */
 const SCRIPT: { note: string; tool: string; args: Record<string, unknown> }[] = [
+  { note: "Matching foreman voice & form inputs against signed contract clauses to generate recommendations.", tool: "get_foreman_recommendations", args: { limit: 5 } },
   { note: "Site requested a scissor lift for Zone C (Level 3 MEP). Checking for idle units before raising a PO.", tool: "find_idle_equipment", args: { type: "scissor_lift", zone: "zone-c" } },
   { note: "Vendor invoice INV-881 is due. Auditing before approving payment.", tool: "audit_invoice", args: { invoice_id: "INV-881" } },
   { note: "Vendor invoice INV-902 (hour-capped DG set) is due. Auditing before approving payment.", tool: "audit_invoice", args: { invoice_id: "INV-902" } },
   { note: "Daily sweep: which rentals should stop today?", tool: "get_actions", args: { types: ["offhire", "move", "dispute"] } },
-  { note: "Checking the live-tagged scissor lift before the site meeting.", tool: "get_machine", args: { machine_id: "SL-07" } },
+  { note: "Checking the 10 m Scissor Lift (SL-07) voice logs and clauses before the site meeting.", tool: "get_machine", args: { machine_id: "SL-07" } },
 ];
 
 export async function POST(req: Request) {

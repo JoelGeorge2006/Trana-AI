@@ -4,8 +4,9 @@
  * (vendor names are placeholders, emails use the reserved .example domain).
  * Live tags (SL-07, DG-02) get their usage ONLY from real packets via /api/ingest.
  */
+import { foremanForZone, SITE_MANAGER_NAME } from "./foremen";
 import type {
-  Contract, ContractField, DocClause, DocRecord, Invoice, InvoiceLine, User, Machine, MachineType, ScheduleActivity, Site, Tables, Vendor, Zone,
+  Contract, ContractField, DocClause, DocRecord, Invoice, InvoiceLine, McpCall, User, Machine, MachineType, Recommendation, ScheduleActivity, Site, Tables, Vendor, VoiceLog, Zone,
 } from "./types";
 import { simHoursBetween } from "./sim";
 import { hashPassword } from "./password";
@@ -74,7 +75,7 @@ function contractFor(s: Spec, v: Vendor, hireStart: string, cap?: number) {
     cycle: `4.2 Each Hire Period is ${s.cycle} day${s.cycle > 1 ? "s" : ""}. A part Hire Period shall be charged as a full Hire Period.`,
     min: `5.1 The minimum hire is ${s.min} days from the hire start date.`,
     notice: `6.1 The Hirer shall give not less than ${s.notice} day${s.notice > 1 ? "s'" : "'s"} written notice of off-hire by email to the Owner. Hire charges continue until the end of the notice period.`,
-    mob: `7.1 Mobilisation and demobilisation charges of ₹${n(s.mob)} in total apply to each delivery and collection.`,
+    mob: `7.1 Delivery and pickup charges of ₹${n(s.mob)} in total apply each time a machine is delivered and picked up.`,
     cap: cap ? `8.1 The hire rate includes up to ${cap} running hours per Hire Period as recorded on the equipment hour meter.` : "",
     ehr: cap ? `8.2 Running hours in excess of clause 8.1 are charged at ₹${n(s.ehr!)} per hour.` : "",
   };
@@ -266,10 +267,36 @@ export function buildSeed(anchorMs = Date.now()): { [K in keyof Tables]?: Tables
 
   // Demo accounts (change or remove for a real site).
   const now = iso(anchorMs);
+  const fmBInfo = foremanForZone("zone-b");
+  const fmAInfo = foremanForZone("zone-a");
+  const fmCInfo = foremanForZone("zone-c");
+  const fmDInfo = foremanForZone("zone-d");
   const users: User[] = [
-    { id: "u-admin", email: "admin@trana.site", name: "Site Office (PM)", role: "admin", password_hash: hashPassword("trana-admin"), created_at: now },
-    { id: "u-fm-b", email: "foreman.b@trana.site", name: "Foreman FM-01", role: "foreman", zone_id: "zone-b", password_hash: hashPassword("trana-foreman"), created_at: now },
-    { id: "u-fm-a", email: "foreman.a@trana.site", name: "Foreman FM-02", role: "foreman", zone_id: "zone-a", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: "u-admin", email: "admin@trana.site", name: SITE_MANAGER_NAME, role: "admin", password_hash: hashPassword("trana-admin"), created_at: now },
+    { id: fmBInfo.id, email: "foreman.b@trana.site", name: fmBInfo.name, role: "foreman", zone_id: "zone-b", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmAInfo.id, email: "foreman.a@trana.site", name: fmAInfo.name, role: "foreman", zone_id: "zone-a", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmCInfo.id, email: "foreman.c@trana.site", name: fmCInfo.name, role: "foreman", zone_id: "zone-c", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmDInfo.id, email: "foreman.d@trana.site", name: fmDInfo.name, role: "foreman", zone_id: "zone-d", password_hash: hashPassword("trana-foreman"), created_at: now },
+  ];
+
+  // Sample foreman voice logs (labelled model: "sample") so transcripts are inspectable before live recordings arrive.
+  const vlog = (id: string, fm: User, machineId: string, zoneId: string, type: VoiceLog["type"], hoursAgo: number, transcript: string, translation: string, summary: string): VoiceLog => ({
+    id, foreman_id: fm.id, foreman_name: fm.name, zone_id: zoneId, machine_id: machineId, type, status: "done",
+    transcript, translation_en: translation, summary, language: "hi", confidence: 0.94,
+    audio_blob_id: null, duration_s: 9, model: "sample", created_at: iso(anchorMs - hoursAgo * 3600_000),
+  });
+  const fmB = users[1], fmA = users[2], fmC = users[3], fmD = users[4];
+  const voice_logs: VoiceLog[] = [
+    vlog("vl-s1", fmB, "SL-07", "zone-b", "status_question", 3, "SL-07 ka kaam Level 2 pe kal khatam ho gaya, abhi khadi hai.", "Work for SL-07 on Level 2 finished yesterday; it is sitting idle now.", "SL-07 idle after finishing Level 2 duct insulation."),
+    vlog("vl-s2", fmB, "SL-07", "zone-b", "offhire_confirmation", 1, "Haan, SL-07 ko off-hire kar do, is hafte aur zaroorat nahi hai.", "Yes, off-hire SL-07; it is not needed this week.", "Foreman confirmed off-hire for SL-07."),
+    vlog("vl-s3", fmB, "AC-01", "zone-b", "voice_note", 18, "AC-01 chaar din se band pada hai, blockwork chasing complete hai.", "AC-01 has been idle for four days; blockwork chasing is complete.", "AC-01 idle after blockwork chasing."),
+    vlog("vl-s4", fmB, "BL-01", "zone-b", "voice_note", 6, "BL-01 tower facade sealant ke liye chal raha hai.", "BL-01 is running for tower facade sealant.", "BL-01 actively working in Zone B."),
+    vlog("vl-s5", fmA, "DG-02", "zone-a", "status_question", 4, "DG-02 ka meter reading 3021 ke aas-paas hai, podium slab ke liye chalu hai.", "DG-02 meter reading is around 3021; it is running for podium slab works.", "DG-02 running on podium slab power."),
+    vlog("vl-s6", fmA, "SL-04", "zone-a", "voice_note", 14, "SL-04 teen din se Zone A mein khadi hai, agar Zone C mein chahiye toh bhej sakte hain.", "SL-04 has been idle in Zone A for three days; we can shift it to Zone C if needed.", "SL-04 available to move from Zone A to Zone C."),
+    vlog("vl-s7", fmA, "BL-03", "zone-a", "offhire_confirmation", 22, "BL-03 facade bracket ka kaam ho gaya, isko wapas bhejna hai.", "BL-03 facade bracket work is done; send it back.", "BL-03 ready for off-hire."),
+    vlog("vl-s8", fmC, "BL-02", "zone-c", "voice_note", 9, "BL-02 atrium glazing ke liye kal subah se chalu hoga.", "BL-02 will start for atrium glazing tomorrow morning.", "BL-02 staged for atrium glazing."),
+    vlog("vl-s9", fmC, "DG-03", "zone-c", "status_question", 5, "DG-03 data hall backup pe chal raha hai, koi fault nahi hai.", "DG-03 is running on data hall backup; no faults.", "DG-03 running normally in Zone C."),
+    vlog("vl-s10", fmD, "LT-01", "zone-d", "offhire_confirmation", 28, "LT-01 yard mein khada hai, night pour abhi aage badh gaya hai.", "LT-01 is parked in the yard; night pour has shifted out.", "LT-01 idle and ready for off-hire."),
   ];
 
   // Sample contracts are also documents, split into their numbered clauses.
@@ -289,8 +316,114 @@ export function buildSeed(anchorMs = Date.now()): { [K in keyof Tables]?: Tables
     documents[documents.length - 1].clause_count = clauses.filter((x) => x.doc_id === `doc-${c.id}`).length;
   }
 
+  const recommendations: Recommendation[] = [
+      {
+      id: "rec-s1",
+      machine_id: "SL-07",
+      zone_id: "zone-b",
+      foreman_id: fmB.id,
+      foreman_name: fmB.name,
+      voice_log_id: "vl-s2",
+      foreman_input: "SL-07 ka kaam Level 2 pe kal khatam ho gaya; is hafte aur zaroorat nahi hai.",
+      extracted_points: [
+        { key: "Machine", value: "10 m Scissor Lift (SL-07)" },
+        { key: "Status", value: "Finished Level 2 work, sitting unused" },
+        { key: "Update", value: "Ready to return" },
+      ],
+      compared_clauses: [
+        { doc_title: "Hire Agreement HA-SL07", clause: "6.1", page: 1, quote: "Give 2 days' written notice before returning the machine; rent continues until the notice ends." },
+        { doc_title: "Hire Agreement HA-SL07", clause: "4.2", page: 1, quote: "Once a new 28-day rental month begins, the full month is charged with no partial refund." },
+      ],
+      comparison_summary: `${fmB.name} confirmed the 10 m Scissor Lift (SL-07) finished Level 2 work. Clause 6.1 requires 2 days' notice before the next 28-day month starts (Clause 4.2).`,
+      recommendation: "Return the 10 m Scissor Lift (SL-07) today so you don't get charged for another full month.",
+      action: "offhire",
+      confidence: 0.94,
+      model: "sample",
+      created_at: iso(anchorMs - 1 * 3600_000),
+    },
+    {
+      id: "rec-s2",
+      machine_id: "SL-04",
+      zone_id: "zone-a",
+      foreman_id: fmA.id,
+      foreman_name: fmA.name,
+      voice_log_id: "vl-s6",
+      foreman_input: "SL-04 teen din se Zone A mein khadi hai, agar Zone C mein chahiye toh bhej sakte hain.",
+      extracted_points: [
+        { key: "Machine", value: "10 m Scissor Lift (SL-04)" },
+        { key: "Status", value: "Unused for 3 days in Zone A" },
+        { key: "Availability", value: "Ready to move to Zone C" },
+      ],
+      compared_clauses: [
+        { doc_title: "Hire Agreement HA-SL04", clause: "7.1", page: 1, quote: "Delivery and pickup charges of ₹7,000 in total apply each time a machine is delivered and picked up." },
+      ],
+      comparison_summary: `${fmA.name} confirmed the 10 m Scissor Lift (SL-04) has been sitting unused in Zone A for 3 days while Level 3 MEP work in Zone C needs a 10 m scissor lift. Moving it avoids ₹7,000 in delivery and pickup fees (Clause 7.1).`,
+      recommendation: "Move the unused 10 m Scissor Lift (SL-04) from Zone A to Zone C instead of renting a new one — saves ₹7,000 in delivery and pickup fees.",
+      action: "move",
+      confidence: 0.92,
+      model: "sample",
+      created_at: iso(anchorMs - 14 * 3600_000),
+    },
+    {
+      id: "rec-s3",
+      machine_id: "DG-02",
+      zone_id: "zone-a",
+      foreman_id: fmA.id,
+      foreman_name: fmA.name,
+      voice_log_id: "vl-s5",
+      foreman_input: "DG-02 ka meter reading 3021 ke aas-paas hai, podium slab ke liye chalu hai.",
+      extracted_points: [
+        { key: "Machine", value: "62.5 kVA Generator (DG-02)" },
+        { key: "Meter reading", value: "3,021 hours" },
+        { key: "Status", value: "Running for Podium slab work" },
+      ],
+      compared_clauses: [
+        { doc_title: "Hire Agreement HA-DG02", clause: "8.1", page: 1, quote: "The monthly rent includes up to 260 running hours per 28-day month." },
+      ],
+      comparison_summary: `${fmA.name} confirmed the 62.5 kVA Generator (DG-02) is actively powering Podium slab work (meter ~3,021 hours). The contract includes up to 260 hours per month (Clause 8.1).`,
+      recommendation: "Keep the 62.5 kVA Generator (DG-02) on site for Podium slab work and watch its 260-hour monthly limit.",
+      action: "keep",
+      confidence: 0.91,
+      model: "sample",
+      created_at: iso(anchorMs - 4 * 3600_000),
+    },
+  ];
+
+  const mcp_calls: McpCall[] = [
+    {
+      id: "mcp-s1",
+      caller: "Kaya MCP Pipeline",
+      tool: "foreman_clause_compare",
+      args: { machine_id: "SL-04", foreman: fmA.name, points: 3, clauses: 1 },
+      response: { data: { recommendation: recommendations[1].recommendation, action: "move" }, confidence: 0.92, citations: recommendations[1].compared_clauses },
+      ms: 18,
+      note: `${fmA.name} voice input: SL-04 unused in Zone A for 3 days -> matched HA-SL04 Cl. 7.1`,
+      created_at: iso(anchorMs - 14 * 3600_000),
+    },
+    {
+      id: "mcp-s2",
+      caller: "Kaya MCP Pipeline",
+      tool: "foreman_clause_compare",
+      args: { machine_id: "SL-07", foreman: fmB.name, points: 3, clauses: 2 },
+      response: { data: { recommendation: recommendations[0].recommendation, action: "offhire" }, confidence: 0.94, citations: recommendations[0].compared_clauses },
+      ms: 21,
+      note: `${fmB.name} voice input: SL-07 finished Level 2 work -> matched HA-SL07 Cl. 6.1 & Cl. 4.2`,
+      created_at: iso(anchorMs - 1 * 3600_000),
+    },
+    {
+      id: "mcp-s3",
+      caller: "Amber (Kaya MCP)",
+      tool: "get_foreman_recommendations",
+      args: { limit: 5 },
+      response: { data: { count: 3, recommendation: recommendations[0].recommendation }, confidence: 0.91, citations: recommendations[0].compared_clauses },
+      ms: 14,
+      note: "Matched foreman voice & form inputs with signed clauses to build AI recommendations.",
+      created_at: iso(anchorMs - 20 * 60_000),
+    },
+  ];
+
   return {
-    sites: [site], zones: geo.zones, vendors: VENDORS, machines, contracts, schedule, invoices, events, users, documents, clauses,
+    sites: [site], zones: geo.zones, vendors: VENDORS, machines, contracts, schedule, invoices, events, users, voice_logs, documents, clauses, recommendations, mcp_calls,
   };
 }
 

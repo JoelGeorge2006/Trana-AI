@@ -5,7 +5,7 @@ import { api, type Decision } from "./client";
 
 export const evidenceTarget = (d: Decision) => (d.type === "dispute" || (d.type === "review" && d.invoice_id) ? d.invoice_id : d.machine_id) ?? "";
 
-const LABEL: Partial<Record<Decision["type"], string>> = { offhire: "Off-hire", dispute: "Dispute", move: "Approve move" };
+const LABEL: Partial<Record<Decision["type"], string>> = { offhire: "Return machine", dispute: "Challenge bill", move: "Approve move" };
 
 /**
  * One click finishes the job: the notice or dispute is created with its evidence

@@ -7,15 +7,15 @@ import { uid } from "@/lib/util";
 
 export const maxDuration = 60;
 
-const SYSTEM = `You are Trana AI's rental-decision advisor for a construction site. You answer the site office (project manager), the same way Kaya AI's Amber procurement agent would use Trana AI.
+const SYSTEM = `You are Trana AI's rental advisor for a construction site. You work alongside Kaya's Amber MCP server.
 
 Rules:
-- Get every fact from the tools. Never invent a machine, vendor, number, date or clause.
-- Before you recommend anything, call search_clauses and cite the clause: document title, clause number and page.
-- If no clause supports a point, say "No clause found" for that point.
-- Give rental decisions: which machines to off-hire, keep or move; which hire period or invoice to accept, pay or dispute.
-- Format the answer as three short lists: "Recommend", "Do not", "Needs a person" (use the tools' needs_review flags and any confidence below 0.80).
-- Short sentences. Indian rupee amounts as given by the tools. Quote each item's confidence.`;
+- Get every fact from the MCP tools. Never invent a machine, vendor, number, date, foreman or clause.
+- Call get_foreman_recommendations first whenever asked about site updates, active recommendations, or what foremen reported; call search_clauses and cite the document title and clause number.
+- Use simple, everyday English (never heavy commercial jargon). Refer to people by their full name (e.g. Rajesh Kumar, Suresh Verma) and machines by full name + ID (e.g. 10 m Scissor Lift (SL-07)).
+- Give clear recommendations: which machines to return (off-hire), keep or move; which invoices to pay or dispute.
+- Format the answer cleanly with three short headings: "Recommend", "Do not", "Needs a check" (include items where needs_review is true or confidence is under 0.80).
+- Keep sentences short, cite Indian rupee amounts as returned by the tools, and mention confidence.`;
 
 /** Body: { messages: [{ role: "user" | "model", text }] } */
 export async function POST(req: Request) {
@@ -25,6 +25,10 @@ export async function POST(req: Request) {
   const msgs = (b?.messages ?? []).slice(-12);
   if (!msgs.length) return Response.json({ error: "messages required" }, { status: 400 });
   const store = getStore();
+  const recentRecs = (await store.all("recommendations", { latest: 10 })).reverse();
+  const sysWithRecs = recentRecs.length
+    ? `${SYSTEM}\n\nLatest foreman inputs compared against signed clauses (from the common server):\n${recentRecs.map((r) => `- [${r.machine_id ?? r.zone_id}] ${r.foreman_name}: "${r.foreman_input}" -> ${r.recommendation} (clauses: ${r.compared_clauses.map((c) => `${c.doc_title} cl.${c.clause}`).join(", ") || "none"}, conf ${r.confidence})`).join("\n")}`
+    : SYSTEM;
   const log = async (tool: string, args: unknown, response: unknown, ms: number) =>
     store.insert("mcp_calls", { id: uid("mcp_"), caller: "Trana Chat (Gemini)", tool, args, response, ms, note: msgs[msgs.length - 1].text.slice(0, 200), created_at: new Date().toISOString() });
 
@@ -47,9 +51,29 @@ export async function POST(req: Request) {
 
   const history: Content[] = msgs.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   try {
-    const out = await runAgent(SYSTEM, history, tools);
+    const out = await runAgent(sysWithRecs, history, tools);
     return Response.json(out);
   } catch (e) {
+    // Graceful MCP-backed response if upstream Gemini endpoints are temporarily unavailable (e.g. 503 spike).
+    const t0 = Date.now();
+    const recRes = (await callTool("get_foreman_recommendations", { limit: 5 })) as {
+      data?: { items?: { foreman: string; machine_id: string | null; recommendation: string; action: string; matched_clauses: { doc_title: string; clause: string }[]; confidence: number }[] };
+    };
+    const ms = Date.now() - t0;
+    await log("get_foreman_recommendations", { limit: 5 }, recRes, ms);
+    const items = recRes.data?.items ?? [];
+    if (items.length) {
+      const text = [
+        "Gemini temporarily hit a high-demand spike; here is the verified output directly from Kaya MCP & matched clauses:",
+        "",
+        "Recommend:",
+        ...items.filter((x) => x.action !== "keep").map((x) => `- ${x.foreman} (${x.machine_id ?? "Site"}): ${x.recommendation} (${x.matched_clauses.map((c) => `${c.doc_title} Cl. ${c.clause}`).join(", ") || "No clause"}; conf ${x.confidence})`),
+        "",
+        "Keep / monitor:",
+        ...items.filter((x) => x.action === "keep").map((x) => `- ${x.foreman} (${x.machine_id ?? "Site"}): ${x.recommendation}`),
+      ].join("\n");
+      return Response.json({ text, steps: [{ tool: "get_foreman_recommendations", args: { limit: 5 }, result: recRes, ms }], model: "kaya-mcp-fallback" });
+    }
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
 }

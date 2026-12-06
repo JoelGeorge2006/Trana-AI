@@ -4,7 +4,7 @@ import { inrRangeCompact } from "@/lib/util";
 import type { Snapshot } from "./client";
 import { DecisionActions, evidenceTarget } from "./decisions";
 
-const TYPE: Record<string, string> = { offhire: "Off-hire", move: "Move", dispute: "Dispute", review: "Check" };
+const TYPE: Record<string, string> = { offhire: "Return machine", move: "Move machine", dispute: "Check bill", review: "Needs check" };
 
 export function ActionQueue({ snap, onOpen, onChanged }: { snap: Snapshot; onOpen: (id: string) => void; onChanged: () => void }) {
   const show = snap.site.show_sim;
@@ -24,7 +24,7 @@ export function ActionQueue({ snap, onOpen, onChanged }: { snap: Snapshot; onOpe
               <div className="flex items-baseline justify-between gap-3">
                 <button onClick={() => onOpen(evidenceTarget(d))} className="min-w-0 text-left">
                   <span className={cn("text-[11px] font-medium", d.needs_review ? "text-zinc-500" : d.type === "dispute" ? "text-red-600" : "text-[#c2410c]")}>
-                    {d.type === "offhire" && d.urgency_days <= 1 ? "Off-hire today" : TYPE[d.type]}
+                    {d.type === "offhire" && d.urgency_days <= 1 ? "Return today" : TYPE[d.type]}
                     {d.source === "simulated" && <span className="text-zinc-400"> · sample</span>}
                   </span>
                   <span className="block text-[13.5px] leading-snug font-semibold hover:underline">{d.title}</span>

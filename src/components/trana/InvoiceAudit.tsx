@@ -25,7 +25,7 @@ export function PhotoUpload({ machineId, onChanged }: { machineId: string; onCha
   );
 }
 
-/** Line-by-line invoice audit: vendor bill vs sensor hours, hour-meter photo and GPS exit. */
+/** Line-by-line invoice audit: vendor bill vs foreman logs, hour-meter photo and GPS exit. */
 export function InvoiceAudit({ snap, a, onOpen, onChanged }: { snap: Snapshot; a: Audit; onOpen: (id: string) => void; onChanged: () => void }) {
   const d = snap.decisions.find((x) => x.key === `dispute:${a.invoice_id}`);
   const vendor = snap.vendors.find((v) => v.id === a.vendor_id);
@@ -43,9 +43,8 @@ export function InvoiceAudit({ snap, a, onOpen, onChanged }: { snap: Snapshot; a
               <p className="text-[13px]">Line {l.line_no} · {l.machine_id ? <button onClick={() => onOpen(l.machine_id!)} className="font-mono font-semibold hover:underline">{l.machine_id}</button> : <span className="font-mono">“{l.raw_ref}”</span>}</p>
               <p className="num text-[13px] font-semibold">{inr(l.billed.amount)}</p>
             </div>
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] sm:grid-cols-4">
+            <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 text-[12px] sm:grid-cols-3">
               <div><dt className="text-zinc-500">Vendor billed</dt><dd className="num">{fmtDate(l.billed.from)}–{fmtDate(l.billed.to)}, {l.billed.days} d{l.billed.hours != null && `, ${l.billed.hours} h`}</dd></div>
-              <div><dt className="text-zinc-500">Sensor hours</dt><dd className="num">{l.sensor_hours != null ? `${l.sensor_hours} h${l.hour_cap != null ? ` (cap ${l.hour_cap})` : ""}` : "—"}</dd></div>
               <div><dt className="text-zinc-500">Hour-meter photo</dt><dd className="num">{l.photo ? `${l.photo.reading ?? "?"} h · conf ${l.photo.confidence}` : "none"}</dd></div>
               <div><dt className="text-zinc-500">GPS exit</dt><dd className="num">{l.gps_exit ? fmtDateTime(l.gps_exit) : "still on site"}</dd></div>
             </dl>

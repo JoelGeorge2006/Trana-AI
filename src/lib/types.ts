@@ -292,11 +292,32 @@ export interface VoiceLog {
   summary: string;
   language: string;
   confidence: number;
+  extracted_points?: { key: string; value: string }[];
   audio_blob_id: string | null;
   audio_mime?: string;
   duration_s?: number;
   model?: string;
   error?: string;
+  created_at: string;
+}
+
+export interface Recommendation {
+  id: string;
+  machine_id: string | null;
+  zone_id: string;
+  foreman_id: string;
+  foreman_name: string;
+  voice_log_id: string;
+  foreman_input: string;
+  extracted_points: { key: string; value: string }[];
+  compared_clauses: { doc_title: string; clause: string; page: number | null; quote: string }[];
+  comparison_summary: string;
+  recommendation: string;
+  action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
+  status?: "open" | "done";
+  acted_at?: string;
+  confidence: number;
+  model: string;
   created_at: string;
 }
 
@@ -323,9 +344,12 @@ export interface DocRecord {
   title: string;
   kind: "contract" | "spec_sheet" | "invoice" | "schedule" | "other";
   file_name: string;
+  file_bytes?: number;
   uploaded_by: string;
   status: "processing" | "ready" | "failed";
   clause_count: number;
+  key_points?: { label: string; value: string; clause: string }[];
+  fed_to_gemini?: boolean;
   model?: string;
   error?: string;
   is_sample: boolean;
@@ -352,6 +376,7 @@ export interface Tables {
   blobs: Blob;
   documents: DocRecord;
   clauses: DocClause;
+  recommendations: Recommendation;
   sites: Site;
   zones: Zone;
   vendors: Vendor;

@@ -39,7 +39,7 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
 // ---------------------------------------------------------------- live snapshot
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const LIVE_TABLES = ["packets", "tag_state", "emails", "mcp_calls", "agent_runs", "actions", "machines", "sites", "contracts", "invoices"];
+const LIVE_TABLES = ["packets", "tag_state", "voice_logs", "recommendations", "emails", "mcp_calls", "agent_runs", "actions", "machines", "sites", "contracts", "invoices"];
 
 export function useSnapshot() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -79,7 +79,7 @@ export function useSnapshot() {
       ch.subscribe((s) => setRealtime(s === "SUBSCRIBED"));
       cleanup = () => { sb.removeChannel(ch); };
     }
-    const poll = setInterval(refresh, SB_URL && SB_ANON ? 15000 : 3000);
+    const poll = setInterval(refresh, SB_URL && SB_ANON ? 15000 : 2000);
     return () => { clearInterval(poll); clearTimeout(timer); cleanup(); };
   }, [refresh]);
 

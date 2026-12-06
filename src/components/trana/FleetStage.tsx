@@ -122,9 +122,9 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
     }
   }, [tmp]);
   const statusColor = STATUS_HEX[m.status];
-  const vib = m.status === "working" ? `Working · ${m.hours_today} h today` : m.status === "no_signal" ? "No data yet" : m.status === "offhired" ? "Off-hired" : `Idle ${m.idle_days} d`;
+  const vib = m.status === "working" ? "Working (foreman log)" : m.status === "no_signal" ? "Awaiting voice update" : m.status === "offhired" ? "Off-hired" : `Idle ${m.idle_days} d`;
   const hotspots = [
-    { section: "vibration" as const, label: "Tag", value: vib, color: statusColor },
+    { section: "vibration" as const, label: "Foreman", value: vib, color: statusColor },
     { section: "photo" as const, label: "Hour meter", value: photoReading, color: "#141414" },
     { section: "contract" as const, label: "Contract", value: `₹${Math.round(m.day_rate).toLocaleString("en-IN")}/day`, color: "#141414" },
   ];

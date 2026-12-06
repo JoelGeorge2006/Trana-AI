@@ -5,7 +5,7 @@ import { REPO_URL, RULES, SUBMISSION } from "@/lib/submission";
 export function SiteFooter() {
   return (
     <footer className="relative mt-6 overflow-hidden rounded-[26px] text-white shadow-[var(--shadow-card)]">
-      <div className="absolute inset-0 bg-[url('/halftone-kolkata.jpg')] bg-cover bg-center" aria-hidden />
+      <div className="absolute inset-0 bg-[url('/halftone-taj.jpg')] bg-cover bg-bottom" aria-hidden />
       <div className="absolute inset-0 bg-[linear-gradient(180deg,oklch(0.18_0.03_40/0.72),oklch(0.14_0.03_40/0.88))]" aria-hidden />
       <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_1.4fr]">
         <div>
@@ -40,7 +40,7 @@ export function SiteFooter() {
           </ul>
         </div>
       </div>
-      <p className="relative border-t border-white/10 px-6 py-3 text-[11px] text-white/50 sm:px-8">Powered by Kaya AI · Amber MCP Agent. Trana AI tracks machines, never people. Background: halftone illustration of Kolkata.</p>
+      <p className="relative border-t border-white/10 px-6 py-3 text-[11px] text-white/50 sm:px-8">Powered by Kaya AI · Amber MCP Agent. Trana AI tracks machines, never people.</p>
     </footer>
   );
 }

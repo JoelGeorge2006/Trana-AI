@@ -4,13 +4,13 @@ import { REPO_URL, RULES, SUBMISSION } from "@/lib/submission";
 export const metadata = { title: "About · Trana AI", description: "Trana AI submission notes for the Kaya AI Grand Challenge, Track 02." };
 
 const HOW = [
-  "A tag on each rented machine measures vibration (MPU6050) and position (GPS). It sends data over LoRa to a site gateway.",
-  "The gateway posts each packet to /api/ingest. Trana AI stores working hours, zone and site exits.",
-  "Claude reads each rental contract. It extracts rates, hire periods, notice and hour caps, with clause numbers.",
-  "Fixed rules compare idle time, the next hire period and the schedule. The result is off-hire, move, keep or dispute.",
-  "Invoices are checked line by line against sensor hours, hour-meter photos and GPS exit times.",
-  "The foreman confirms by voice in the Android app, or the site office clicks once on the dashboard.",
-  "Amber, Kaya AI's procurement agent, asks Trana AI through MCP before it buys or pays.",
+  "Foremen speak updates in any language into the Trana AI mobile companion app (wake phrase: 'Trana AI') or submit quick form updates.",
+  "Gemini extracts structured data points (machine stopped working, spec changes, damage, meter readings) and stores them on the common server.",
+  "Gemini reads signed rental contracts and splits them into clear, numbered clauses.",
+  "Foreman data points are compared directly against signed document clauses to produce actionable recommendations.",
+  "Invoices are audited against contract terms, hour-meter photos, and foreman reports.",
+  "Recommendations appear across Home, Analytics, Chat, and the foreman's phone app.",
+  "Amber, Kaya AI's procurement agent, connects over MCP and the Kaya API pipeline.",
 ];
 
 export default function About() {

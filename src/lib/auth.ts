@@ -12,14 +12,15 @@ export function adminPin(): string | null {
   return process.env.NODE_ENV === "production" ? null : "0000";
 }
 
-/** Returns an error Response if the request lacks a valid admin PIN, otherwise null. */
-/** Allows a signed-in user, or the site PIN (kept for the gateway tools and old clients). */
+/** Signed-in admins have full access without a PIN; falls back to x-admin-pin for headless callers. */
 export function requirePin(req: Request): Response | null {
-  if (sessionFrom(req)) return null;
+  const s = sessionFrom(req);
+  if (s?.role === "admin") return null;
+  if (s) return Response.json({ error: "Admin access required" }, { status: 403 });
   const pin = adminPin();
   if (!pin) return Response.json({ error: "ADMIN_PIN is not configured on the server; actions are disabled." }, { status: 503 });
   const got = req.headers.get("x-admin-pin") ?? "";
-  if (!got || !eq(got, pin)) return Response.json({ error: "Admin PIN required" }, { status: 401 });
+  if (!got || !eq(got, pin)) return Response.json({ error: "Admin login required" }, { status: 401 });
   return null;
 }
 
