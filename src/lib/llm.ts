@@ -41,7 +41,9 @@ function explain(e: unknown) {
   return `Gemini error: ${m.slice(0, 200)}`;
 }
 
-const isTransient = (e: unknown) => /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(String((e as Error)?.message ?? e));
+const isTransient = (e: unknown) => /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|abort|timed? ?out/i.test(String((e as Error)?.message ?? e) + String((e as Error)?.name ?? ""));
+/** Per-call time limit, so a slow or rate-limited call falls back instead of hanging the serverless function. */
+const callLimit = (model: string) => AbortSignal.timeout(model === MODELS.reason ? 25_000 : 20_000);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One JSON call with a schema (with automatic fallback to fast model on transient 503/429). */
@@ -55,7 +57,7 @@ async function callJSON<T>(opts: { purpose: string; model: string; system: strin
       const res = await client().models.generateContent({
         model: m,
         contents: [{ role: "user", parts: opts.parts }],
-        config: { systemInstruction: opts.system, responseMimeType: "application/json", responseJsonSchema: opts.schema },
+        config: { systemInstruction: opts.system, responseMimeType: "application/json", responseJsonSchema: opts.schema, abortSignal: callLimit(m) },
       });
       const u = res.usageMetadata;
       await logCall(opts.purpose, m, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);
@@ -254,7 +256,7 @@ export async function runAgent(system: string, history: Content[], tools: AgentT
       const m = tryModels[attempt];
       const t0 = Date.now();
       try {
-        res = await client().models.generateContent({ model: m, contents, config: { systemInstruction: system, tools: [{ functionDeclarations: decl }] } });
+        res = await client().models.generateContent({ model: m, contents, config: { systemInstruction: system, tools: [{ functionDeclarations: decl }], abortSignal: callLimit(m) } });
         activeModel = m;
         const u = res.usageMetadata;
         await logCall("chat_agent", m, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);

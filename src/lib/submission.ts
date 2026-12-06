@@ -5,6 +5,7 @@ export const SUBMISSION: { label: string; value: string; href?: string; pending?
   { label: "Track", value: "Track 02 · Contextual Intelligence." },
   { label: "Challenge", value: "Sites pay rent for idle machines. Trana AI decides when to off-hire, move or keep each one." },
   { label: "Division", value: "Student." },
+  { label: "Live app", value: "trana-ai-beige.vercel.app (sign in as admin@trana.site / trana-admin).", href: "https://trana-ai-beige.vercel.app" },
   { label: "Code", value: "GitHub repository. The README explains setup and how to run the agent.", href: REPO_URL },
   { label: "Demo video", value: "To be added. Up to 5 minutes, one realistic case from start to finish.", pending: true },
   { label: "Pitch deck", value: "To be added. 8 to 10 slides.", pending: true },

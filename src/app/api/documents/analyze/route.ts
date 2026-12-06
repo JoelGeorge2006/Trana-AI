@@ -1,7 +1,7 @@
 import { feedDocumentToGemini } from "@/lib/documents";
 import { requireSession } from "@/lib/session";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Feed a document's important extracted clauses + foreman voice logs into Gemini to create/update a recommendation. */
 export async function POST(req: Request) {

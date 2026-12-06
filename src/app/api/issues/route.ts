@@ -6,7 +6,7 @@ import { ISSUE_LABEL, saveBlob } from "@/lib/voice";
 import type { Email, Issue } from "@/lib/types";
 import { fmtDateTime, uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Foreman reports a wrong specification or a problem with a machine.

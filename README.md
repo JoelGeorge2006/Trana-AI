@@ -22,6 +22,8 @@
 
 **Kaya AI Grand Challenge · Track 02 · Contextual Intelligence · Student division**
 
+**Live:** [trana-ai-beige.vercel.app](https://trana-ai-beige.vercel.app) · Foreman web app: [/app](https://trana-ai-beige.vercel.app/app) · MCP: `https://trana-ai-beige.vercel.app/api/mcp`
+
 </div>
 
 ---

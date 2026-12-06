@@ -1,0 +1,11 @@
+# Vercel uses this file instead of .gitignore. Keep private and licensed files out.
+.env
+.env.*
+!.env.example
+public/models/scissor-lift.glb
+android
+mobile/dist
+graphify-out
+scripts/lora-queue.jsonl
+tsconfig.tsbuildinfo
+*.apk

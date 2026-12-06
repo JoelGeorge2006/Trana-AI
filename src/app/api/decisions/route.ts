@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { createDisputeDraft, createOffhireDraft, executeRun, markCreditReceived, setDecisionStatus } from "@/lib/actions";
 import { bad, requirePin } from "@/lib/auth";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** { op: "offhire", machine_id, key } | { op: "dispute", invoice_id } | { op: "dismiss"|"approve", key, note? } | { op: "credit", invoice_id } */
 export async function POST(req: Request) {

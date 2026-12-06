@@ -3,7 +3,7 @@ import { executeRun, queueRun } from "@/lib/actions";
 import { bad, requirePin } from "@/lib/auth";
 import { getStore } from "@/lib/store";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Document understanding jobs (Gemini). Body:

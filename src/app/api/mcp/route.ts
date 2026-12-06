@@ -1,6 +1,6 @@
 import { handleRpc } from "@/lib/mcp";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** MCP Streamable HTTP endpoint (stateless; JSON responses). */
 export async function POST(req: Request) {

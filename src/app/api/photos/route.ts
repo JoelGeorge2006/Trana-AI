@@ -4,7 +4,7 @@ import { bad, requirePin } from "@/lib/auth";
 import { getStore } from "@/lib/store";
 import { uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Foreman uploads an hour-meter photo (client downsizes to ≤1600px JPEG). Body: { machine_id, data_url, synthetic? } */
 export async function POST(req: Request) {

@@ -3,7 +3,7 @@ import { foremanForZone, SITE_MANAGER_NAME } from "@/lib/foremen";
 import { bad, requirePin } from "@/lib/auth";
 import { inr } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * The foreman's spoken "haan" (or a tap on Confirm) is the human approval.

@@ -1,7 +1,7 @@
 import { processForemanInput, type ForemanIngestBody } from "@/lib/foreman";
 import { sessionFrom } from "@/lib/session";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Common ingestion endpoint for the foreman phone app.

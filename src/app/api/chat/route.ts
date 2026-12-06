@@ -5,7 +5,7 @@ import { requireSession } from "@/lib/session";
 import { getStore } from "@/lib/store";
 import { uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const SYSTEM = `You are Trana AI's rental advisor for a construction site. You work alongside Kaya's Amber MCP server.
 

@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { requireSession } from "@/lib/session";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Scripted stand-in for Kaya's Amber procurement agent. It is a REAL MCP client

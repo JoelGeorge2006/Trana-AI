@@ -5,7 +5,7 @@ import { processVoiceLog, saveBlob } from "@/lib/voice";
 import type { LogType, VoiceLog } from "@/lib/types";
 import { uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Phone app uploads a recorded voice log. Body: { audio_b64, mime, machine_id?, type?, duration_s? } */
 export async function POST(req: Request) {

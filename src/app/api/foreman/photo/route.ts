@@ -7,7 +7,7 @@ import { sessionFrom } from "@/lib/session";
 import { ensureSeeded } from "@/lib/store";
 import { uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Foreman mobile photo + optional QR confirmation endpoint.

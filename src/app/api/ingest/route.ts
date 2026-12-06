@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { executeRun, ingestPacket, type RawPacket } from "@/lib/actions";
 import { bad, gatewayFor } from "@/lib/auth";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Gateway → backend. Body: one packet or an array of packets (buffered while Wi-Fi was down). */
 export async function POST(req: Request) {

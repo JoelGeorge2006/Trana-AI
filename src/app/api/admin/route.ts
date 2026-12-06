@@ -4,7 +4,7 @@ import { bad, requirePin } from "@/lib/auth";
 import { sitePolygonAround } from "@/lib/seed";
 import { getStore } from "@/lib/store";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Admin ops (PIN):

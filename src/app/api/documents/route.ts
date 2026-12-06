@@ -7,7 +7,7 @@ import { getStore } from "@/lib/store";
 import type { DocRecord } from "@/lib/types";
 import { uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Upload: { title, kind?, machine_id?, file_name?, file_bytes?, text? | pdf_base64? } */
 export async function POST(req: Request) {

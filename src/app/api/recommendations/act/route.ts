@@ -5,7 +5,7 @@ import { ensureSeeded } from "@/lib/store";
 import type { Email } from "@/lib/types";
 import { uid } from "@/lib/util";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Executes / proceeds with a foreman-vs-clause Recommendation from the UI.

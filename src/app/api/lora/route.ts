@@ -3,7 +3,7 @@ import { processForemanInput } from "@/lib/foreman";
 import { loraForm, parseLoraLine } from "@/lib/lora";
 import { ensureSeeded } from "@/lib/store";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * LoRa base station → backend.

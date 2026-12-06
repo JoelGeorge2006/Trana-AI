@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { resumeRuns } from "@/lib/actions";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Vercel Cron: resume agent runs left pending/failed by a restart or API outage. */
 export async function GET(req: Request) {
