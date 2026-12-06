@@ -20,7 +20,7 @@ export const platform = { native: true, name: "android" as const };
 // ---------------------------------------------------------------- storage + server
 const TOKEN_KEY = "trana-token";
 const SERVER_KEY = "trana-server";
-const DEFAULT_SERVER = (import.meta.env.VITE_TRANA_SERVER as string | undefined) ?? "http://localhost:3000";
+const DEFAULT_SERVER = (import.meta.env.VITE_TRANA_SERVER as string | undefined) ?? "http://localhost:3001";
 export const getToken = () => localStorage.getItem(TOKEN_KEY) ?? "";
 export const setToken = (t: string) => { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); };
 export const getServer = () => localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;

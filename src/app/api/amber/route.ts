@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { requireSession } from "@/lib/session";
 
 export const maxDuration = 60;
 
@@ -18,6 +19,8 @@ const SCRIPT: { note: string; tool: string; args: Record<string, unknown> }[] = 
 ];
 
 export async function POST(req: Request) {
+  const s = requireSession(req, ["admin"]);
+  if (s instanceof Response) return s;
   const base = process.env.PUBLIC_BASE_URL || new URL(req.url).origin;
   const url = new URL("/api/mcp", base);
   const transcript: { note: string; tool: string; ok: boolean; ms: number; confidence?: number; needs_review?: boolean; error?: string }[] = [];

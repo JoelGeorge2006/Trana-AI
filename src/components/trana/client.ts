@@ -40,6 +40,8 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const LIVE_TABLES = ["packets", "tag_state", "voice_logs", "recommendations", "emails", "mcp_calls", "agent_runs", "actions", "machines", "sites", "contracts", "invoices"];
+let _sbClient: ReturnType<typeof createClient> | null = null;
+const getBrowserSupabase = () => (SB_URL && SB_ANON ? (_sbClient ??= createClient(SB_URL, SB_ANON)) : null);
 
 export function useSnapshot() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -68,18 +70,18 @@ export function useSnapshot() {
     refresh();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cleanup = () => {};
-    if (SB_URL && SB_ANON) {
-      const sb = createClient(SB_URL, SB_ANON);
-      const ch = sb.channel("trana-live");
+    const sb = getBrowserSupabase();
+    if (sb) {
+      const ch = sb.channel(`trana-live-${Math.random().toString(36).slice(2, 8)}`);
       for (const t of LIVE_TABLES)
         ch.on("postgres_changes", { event: "*", schema: "public", table: t }, () => {
           clearTimeout(timer);
           timer = setTimeout(refresh, 250);
         });
       ch.subscribe((s) => setRealtime(s === "SUBSCRIBED"));
-      cleanup = () => { sb.removeChannel(ch); };
+      cleanup = () => { void sb.removeChannel(ch); };
     }
-    const poll = setInterval(refresh, SB_URL && SB_ANON ? 15000 : 2000);
+    const poll = setInterval(refresh, sb ? 15000 : 2000);
     return () => { clearInterval(poll); clearTimeout(timer); cleanup(); };
   }, [refresh]);
 

@@ -1,14 +1,19 @@
 import { connection } from "next/server";
 import { kayaStatus, pushToKaya } from "@/lib/kaya";
+import { requireSession } from "@/lib/session";
 import { ensureSeeded } from "@/lib/store";
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection();
+  const s = requireSession(req);
+  if (s instanceof Response) return s;
   return Response.json(kayaStatus());
 }
 
 /** Syncs the latest foreman recommendations & open actions through the Kaya API pipeline. */
 export async function POST(req: Request) {
+  const s = requireSession(req, ["admin"]);
+  if (s instanceof Response) return s;
   const store = await ensureSeeded();
   const [recs, actions] = await Promise.all([
     store.all("recommendations", { latest: 5 }),

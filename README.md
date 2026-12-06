@@ -17,6 +17,7 @@
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres_%2B_Realtime-3FCF8E?logo=supabase&logoColor=white)
 ![Capacitor](https://img.shields.io/badge/Capacitor-8_Android-119EFF?logo=capacitor&logoColor=white)
 ![LoRa](https://img.shields.io/badge/LoRa-offline_link-E7352C)
+![Docker](https://img.shields.io/badge/Docker_Compose-ready-2496ED?logo=docker&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-ready-000000?logo=vercel&logoColor=white)
 
 **Kaya AI Grand Challenge · Track 02 · Contextual Intelligence · Student division**
@@ -66,6 +67,13 @@ npm run dev
 | Foreman app (web version) | <http://localhost:3000/app> |
 | MCP server (for Kaya Amber) | `POST http://localhost:3000/api/mcp` |
 | Submission notes | <http://localhost:3000/about> |
+
+**Or with Docker Compose** (Docker Engine 24+):
+
+```bash
+cp .env.example .env.local      # set GEMINI_API_KEY (and Supabase keys to keep data)
+docker compose up --build       # http://localhost:3000
+```
 
 **Demo accounts** (sample site, created on the first request):
 
@@ -405,12 +413,14 @@ curl -s -X POST https://<app>/api/mcp \
 | `POST` | `/api/auth/logout` | – | Clear the session cookie |
 | `GET` | `/api/auth/me` | Session | Current user |
 | `POST` | `/api/foreman/ingest` | Session | Foreman report: `text`, `lang`, `client_id`, optional `image_b64` + `image_kind` (`form_scan` or `photo`), `qr_machine_id`, `related_client_id`, `form` |
+| `POST` | `/api/foreman/photo` | Session | Photo for a known machine: `{ machine_id, data_url, scanned_qr? }` |
+| `POST` | `/api/companion/ask` · `/api/companion/translate` | Session | Spoken question to the agent; text translation |
 | `POST` | `/api/lora` | Gateway | One LoRa line or an array: `{ line, rssi?, snr? }` |
-| `GET` | `/api/state` | – | Snapshot for the website: machines, actions, audits, recommendations, logs |
+| `GET` | `/api/state` | – | Snapshot for the website: machines, actions, audits, recommendations, logs. Also the container health check |
 | `POST` | `/api/chat` | Admin | Gemini agent with MCP tools: `{ messages: [{ role, text }] }` |
 | `POST` | `/api/mcp` | – | MCP server (see section 11) |
-| `POST` | `/api/amber` | – | Run the scripted Amber MCP client |
-| `GET` · `POST` | `/api/kaya` | – | Status of, or sync to, the Kaya API pipeline |
+| `POST` | `/api/amber` | Admin | Run the scripted Amber MCP client |
+| `GET` · `POST` | `/api/kaya` | Session / Admin | Status of (session), or sync to (admin), the Kaya API pipeline |
 | `POST` | `/api/recommendations/act` | Session | Proceed with a recommendation (draft notice, hold, move request) |
 | `GET` · `POST` · `DELETE` | `/api/documents` | Session / Admin | List and search clauses; upload (admin); delete (admin) |
 | `POST` | `/api/documents/analyze` | Admin | Feed a document's clauses and foreman logs to Gemini |
@@ -431,6 +441,7 @@ curl -s -X POST https://<app>/api/mcp \
 | Target | Summary |
 |---|---|
 | **Vercel + Supabase** (recommended) | Vercel runs the website, API and MCP server. Supabase stores the data |
+| **Docker Compose** (any host) | [`Dockerfile`](Dockerfile) (multi-stage, Node 22 Alpine, Next.js standalone output, health check on `/api/state`) and [`docker-compose.yml`](docker-compose.yml). Run `docker compose up --build -d` |
 | **Any Node host** | `npm run build && npm start` with the same environment variables |
 
 ### Vercel + Supabase, step by step
@@ -467,7 +478,7 @@ curl -s -X POST https://<app>/api/mcp \
 - **Photos and audio** are served only to signed-in users.
 - **Supabase:** Row Level Security is on for all tables. The server writes with the service-role key. The browser key can read only the tables needed for Realtime; `users` and `blobs` are server-only.
 - **Secrets:** `.env*` files and the LoRa queue file are in `.gitignore`.
-- **Open endpoints (by design, review before production):** `/api/mcp`, `/api/amber`, `/api/kaya` and `/api/state` need no sign-in, so that Kaya can call them and the demo works. Put them behind a token or IP allow-list for real sites.
+- **Open endpoints (by design, review before production):** `/api/mcp` and `/api/state` need no sign-in, so that Kaya's agent can call the MCP server and the container health check works. Put them behind a token or IP allow-list for real sites. All other API routes need a session, an admin session, a gateway secret or `CRON_SECRET`.
 - **Gemini free tier:** see the note in [External services](#7-external-services).
 
 ---
@@ -516,7 +527,7 @@ Trana-AI/
 │   │   └── api/                  # auth, foreman, lora, mcp, chat, documents, issues, …
 │   ├── components/
 │   │   ├── trana/                # project manager website
-│   │   ├── companion/            # foreman app screens + web platform layer
+│   │   ├── companion/            # foreman app: Companion.tsx, CompanionAuth.tsx, platform layer
 │   │   └── ui/                   # shadcn / Radix primitives
 │   ├── lib/
 │   │   ├── foreman.ts            # foreman report pipeline (multi-machine)
@@ -536,6 +547,7 @@ Trana-AI/
 ├── supabase/schema.sql           # 24 tables, RLS, Realtime
 ├── public/                       # logo, icons, 3D model, service worker
 ├── .env.example                  # all environment variables
+├── Dockerfile  docker-compose.yml  # container build and run
 ├── vercel.json                   # daily cron
 └── RUN.md                        # device setup and demo script
 ```

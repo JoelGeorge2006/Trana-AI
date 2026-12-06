@@ -1,6 +1,8 @@
+import { sessionFrom } from "@/lib/session";
 import { getStore } from "@/lib/store";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/photos/[id]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/photos/[id]">) {
+  if (!sessionFrom(req)) return new Response("Sign in first", { status: 401 });
   const { id } = await ctx.params;
   const p = await getStore().get("photos", id);
   const m = p && /^data:(image\/[a-z]+);base64,(.+)$/.exec(p.data_url);

@@ -29,9 +29,10 @@ export async function pushToKaya(event: string, payload: Record<string, unknown>
   if (!st.configured) {
     return {
       ok: true,
+      dispatched: false,
       mode: "placeholder" as const,
       endpoint: st.endpoint,
-      message: "Kaya API placeholder active (set KAYA_API_KEY in .env.local to enable live dispatch).",
+      message: "KAYA_API_KEY is not set; payload prepared locally for Kaya MCP (no external request sent).",
       body,
     };
   }
@@ -57,8 +58,8 @@ export async function pushToKaya(event: string, payload: Record<string, unknown>
       note: `Pushed ${event} to ${st.endpoint}`,
       created_at: new Date().toISOString(),
     });
-    return { ok: res.ok, mode: "live" as const, status: res.status, endpoint: st.endpoint, body: text.slice(0, 300) };
+    return { ok: res.ok, dispatched: res.ok, mode: "live" as const, status: res.status, endpoint: st.endpoint, body: text.slice(0, 300) };
   } catch (e) {
-    return { ok: false, mode: "live" as const, endpoint: st.endpoint, message: (e as Error).message };
+    return { ok: false, dispatched: false, mode: "live" as const, endpoint: st.endpoint, message: (e as Error).message };
   }
 }

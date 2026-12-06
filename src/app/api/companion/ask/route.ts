@@ -1,11 +1,13 @@
 import { snapshot } from "@/lib/actions";
 import { HELP, disputeReply, findInvoice, findMachine, machineReply, ruleIntent, summaryReply, type Pending, type Reply } from "@/lib/companion";
 import { llmConfigured, parseRequest } from "@/lib/llm";
+import { sessionFrom } from "@/lib/session";
 
 export const maxDuration = 30;
 
 /** Body: { text, lang, role, zone?, machine_id?, pending? } → Reply */
 export async function POST(req: Request) {
+  if (!sessionFrom(req)) return Response.json({ error: "Sign in first." }, { status: 401 });
   const b = (await req.json().catch(() => null)) as { text?: string; role?: string; zone?: string; machine_id?: string; pending?: Pending } | null;
   const text = (b?.text ?? "").trim().slice(0, 500);
   if (!text) return Response.json(HELP);

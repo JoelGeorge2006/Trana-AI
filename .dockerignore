@@ -1,0 +1,12 @@
+.git
+.gitignore
+.next
+node_modules
+android
+mobile/dist
+.env
+.env.*
+!.env.example
+graphify-out
+*.tsbuildinfo
+npm-debug.log*
