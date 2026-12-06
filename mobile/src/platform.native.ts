@@ -10,6 +10,7 @@
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { TextToSpeech, QueueStrategy } from "@capacitor-community/text-to-speech";
 import { Camera } from "@capacitor/camera";
+import { BarcodeScanner, BarcodeFormat } from "@capacitor-mlkit/barcode-scanning";
 import { Capacitor } from "@capacitor/core";
 import { BleClient, dataViewToText } from "@capacitor-community/bluetooth-le";
 import { shrink } from "@/components/companion/image";
@@ -99,15 +100,29 @@ export function createRecognizer(lang: string, h: RecHandlers): Recognizer {
 }
 
 // ---------------------------------------------------------------- text to speech
+// Calm, soothing delivery: a little slower and a little lower than the default.
+const CALM = { rate: 0.88, pitch: 0.94, volume: 1.0 } as const;
 export function speak(text: string, done: () => void, lang = "en-IN") {
   // Fallback timer: some TTS engines never resolve when a voice is missing.
   let finished = false;
   const finish = () => { if (!finished) { finished = true; clearTimeout(timer); done(); } };
   const timer = setTimeout(finish, 3000 + text.length * 110);
-  TextToSpeech.speak({ text, lang, rate: 1.0, pitch: 1.0, volume: 1.0, category: "ambient", queueStrategy: QueueStrategy.Flush })
+  TextToSpeech.speak({ text, lang, ...CALM, category: "ambient", queueStrategy: QueueStrategy.Flush })
     .then(finish, () =>
       // The language has no installed voice: read it with the Indian-English voice instead.
-      TextToSpeech.speak({ text, lang: "en-IN", rate: 1.0, pitch: 1.0, volume: 1.0, category: "ambient", queueStrategy: QueueStrategy.Flush }).then(finish, finish));
+      TextToSpeech.speak({ text, lang: "en-IN", ...CALM, category: "ambient", queueStrategy: QueueStrategy.Flush }).then(finish, finish));
+}
+
+// ---------------------------------------------------------------- QR (Google ML Kit code scanner)
+export async function scanQr(): Promise<string | null> {
+  try {
+    const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+    if (!available) await BarcodeScanner.installGoogleBarcodeScannerModule();
+    const { barcodes } = await BarcodeScanner.scan({ formats: [BarcodeFormat.QrCode] });
+    return barcodes[0]?.rawValue ?? null;
+  } catch {
+    return null; // cancelled, or the scanner module is still downloading
+  }
 }
 
 // ---------------------------------------------------------------- camera

@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { executeRun, queueRun } from "./actions";
 import { foremanForZone } from "./foremen";
 import { pushToKaya } from "./kaya";
-import { analyzeForemanWithClauses, llmConfigured } from "./llm";
+import { analyzeForemanWithClauses, llmConfigured, type MachineUpdate } from "./llm";
 import { findMachine } from "./companion";
 import { ensureSeeded } from "./store";
 import type { Email, Issue, LogType, Recommendation, VoiceLog } from "./types";
@@ -19,6 +19,10 @@ export interface ForemanIngestBody {
   image_kind?: "form_scan" | "photo";
   channel?: "app" | "lora" | "web";
   client_id?: string;
+  /** client_id of the spoken report this photo belongs to (follow-up evidence). */
+  related_client_id?: string;
+  /** Machine id read from the QR sticker on the machine. */
+  qr_machine_id?: string;
   lang?: string;
   zone_id?: string;
   foreman_id?: string;
@@ -38,13 +42,27 @@ const splitDataUrl = (v: string, mime?: string) => {
   return m ? { base64: m[2], mimeType: m[1] } : { base64: v, mimeType: mime ?? "image/jpeg" };
 };
 
+/** Every fleet id named in the text ("DG-02", "dg 2", "SL07"). */
+function machinesIn(text: string, fleet: string[]) {
+  const found = new Set<string>();
+  const s = text.toLowerCase();
+  for (const id of fleet) {
+    const [a, n] = id.toLowerCase().split("-");
+    if (new RegExp(`\\b${a}\\s*[-–]?\\s*0?${Number(n)}\\b`).test(s)) found.add(id);
+  }
+  return [...found];
+}
+
+const issueTypes = new Set<LogType>(["issue_report", "spec_mismatch"]);
+
 export async function processForemanInput(b: ForemanIngestBody) {
   const store = await ensureSeeded();
   if (b.client_id) {
-    const dup = (await store.all("voice_logs")).find((v) => v.client_id === b.client_id);
-    if (dup) {
-      const rec = (await store.all("recommendations")).find((r) => r.voice_log_id === dup.id) ?? null;
-      return { voice_log: dup, recommendation: rec, duplicate: true, reply_hi: "", reply_en: "", reply_local: "", reply_lang: "" };
+    const all = await store.all("voice_logs");
+    const dups = all.filter((v) => v.client_id === b.client_id);
+    if (dups.length) {
+      const recs = (await store.all("recommendations")).filter((r) => dups.some((d) => d.id === r.voice_log_id));
+      return { voice_log: dups[0], voice_logs: dups, recommendation: recs[0] ?? null, recommendations: recs, duplicate: true, reply_hi: "", reply_en: "", reply_local: "", reply_lang: "" };
     }
   }
   const image = b.image_b64 ? { ...splitDataUrl(b.image_b64, b.image_mime), kind: b.image_kind ?? "photo" } as const : undefined;
@@ -55,22 +73,23 @@ export async function processForemanInput(b: ForemanIngestBody) {
     store.all("contracts"),
   ]);
   const fleetIds = machines.map((m) => m.id);
+  const qrMachine = b.qr_machine_id && fleetIds.includes(b.qr_machine_id) ? b.qr_machine_id : undefined;
+  const formMachine = b.form?.machine_id && fleetIds.includes(b.form.machine_id) ? b.form.machine_id : undefined;
   const rawText = [b.text?.trim(), b.form?.note?.trim(), b.form?.spec_change?.trim()].filter(Boolean).join(" · ");
-  const guessedMachine = b.form?.machine_id && fleetIds.includes(b.form.machine_id)
-    ? b.form.machine_id
-    : findMachine(rawText, fleetIds);
+  const mentioned = [...new Set([qrMachine, formMachine, ...machinesIn(rawText, fleetIds)].filter(Boolean) as string[])];
+  const guessedMachine = mentioned[0] ?? findMachine(rawText, fleetIds) ?? null;
 
-  // Prioritise clauses belonging to the mentioned machine, plus general contract clauses.
+  // Clauses of the machines named first, then the rest.
   const rankedClauses = [
-    ...clauses.filter((c) => guessedMachine && c.machine_id === guessedMachine),
-    ...clauses.filter((c) => !guessedMachine || c.machine_id !== guessedMachine),
-  ].slice(0, 60);
+    ...clauses.filter((c) => c.machine_id && mentioned.includes(c.machine_id)),
+    ...clauses.filter((c) => !c.machine_id || !mentioned.includes(c.machine_id)),
+  ].slice(0, 80);
 
   let analysis: Awaited<ReturnType<typeof analyzeForemanWithClauses>> | null = null;
   if (llmConfigured()) {
     try {
       analysis = await analyzeForemanWithClauses({
-        text: b.text,
+        text: [b.text, qrMachine ? `(QR sticker scanned: ${qrMachine})` : ""].filter(Boolean).join(" "),
         audio: b.audio_b64 && b.mime ? { base64: b.audio_b64, mimeType: b.mime.split(";")[0] } : undefined,
         image,
         lang: b.lang,
@@ -84,164 +103,190 @@ export async function processForemanInput(b: ForemanIngestBody) {
   }
 
   const now = new Date().toISOString();
-  const machineId = analysis?.machine_id ?? guessedMachine ?? null;
-  const machine = machineId ? machines.find((m) => m.id === machineId) : null;
-  const zoneId = machine?.zone_id ?? b.zone_id ?? "zone-b";
-  const fm = foremanForZone(zoneId);
-  const fmId = b.foreman_id ?? fm.id;
-  const fmName = b.foreman_name ?? fm.name;
+  const blobId = b.audio_b64 && b.mime ? await saveBlob(b.audio_b64, b.mime) : null;
+  const photoId = image ? await saveBlob(image.base64, image.mimeType) : null;
+  const source: VoiceLog["source"] = image?.kind ?? (b.audio_b64 || b.text ? "voice" : "text");
+  const transcript = analysis?.transcript || rawText || (image?.kind === "form_scan" ? "(scanned form)" : image ? "(photo)" : "(voice input)");
+  const translation = analysis?.translation_en || transcript;
+  const language = analysis?.language || b.lang || "hi";
+  const model = analysis?.model ?? "rules-fallback";
 
-  const inferredType: LogType = analysis?.type ?? (
+  // Type guess without Gemini (no key, or Gemini failed).
+  const ruleType: LogType =
     b.form?.kind === "wrong_spec" || /spec|size|model|capacity|galat/i.test(rawText) ? "spec_mismatch"
       : b.form?.stopped_working || /band|stop|kharab|damage|broken|nahi chal/i.test(rawText) ? "issue_report"
         : /off-?hire|wapas|return/i.test(rawText) ? "offhire_confirmation"
-          : "voice_note"
-  );
+          : "voice_note";
+  const ruleAction = (t: LogType): Recommendation["action"] =>
+    t === "spec_mismatch" ? "replace_spec" : t === "issue_report" ? "hold_payment" : t === "offhire_confirmation" ? "offhire" : "review";
 
-  // Reflect foreman's reported operational status directly on the machine record.
-  if (machine) {
-    const stopped = inferredType === "issue_report" || inferredType === "spec_mismatch" || inferredType === "offhire_confirmation" || !!b.form?.stopped_working || /band|stop|idle|nahi chal/i.test(rawText);
-    await store.update("machines", machine.id, {
-      sim: { working: !stopped, last_worked_at: now, hours_per_day: machine.sim?.hours_per_day ?? 6, left_site_at: machine.sim?.left_site_at },
+  // One update per machine. Gemini splits multi-machine reports; otherwise use the one machine we found.
+  let updates: (MachineUpdate | (Omit<MachineUpdate, "machine_id"> & { machine_id: string | null }))[] = analysis?.machine_updates?.length
+    ? analysis.machine_updates
+    : [{
+        machine_id: analysis?.machine_id ?? guessedMachine,
+        type: analysis?.type ?? ruleType,
+        summary: analysis?.summary || translation,
+        extracted_points: analysis?.extracted_points?.length
+          ? analysis.extracted_points
+          : [
+              ...(guessedMachine ? [{ key: "machine", value: guessedMachine }] : []),
+              ...(b.form?.stopped_working ? [{ key: "status", value: "stopped working" }] : []),
+              ...(b.form?.spec_change ? [{ key: "spec_change", value: b.form.spec_change }] : []),
+              ...(b.form?.meter_reading != null ? [{ key: "meter_reading", value: String(b.form.meter_reading) }] : []),
+              { key: "input", value: translation.slice(0, 140) },
+            ],
+        compared_clauses: analysis?.compared_clauses?.length
+          ? analysis.compared_clauses
+          : rankedClauses.slice(0, 2).map((c) => ({ doc_title: c.doc_title, clause: c.number, page: c.page, quote: c.text })),
+        comparison_summary: analysis?.comparison_summary || "",
+        recommendation: analysis?.recommendation || "",
+        action: analysis?.action ?? ruleAction(analysis?.type ?? ruleType),
+        confidence: analysis?.confidence ?? 0.85,
+      }];
+  // A QR scan pins a photo to that machine.
+  if (qrMachine && !updates.some((u) => u.machine_id === qrMachine)) updates = [{ ...updates[0], machine_id: qrMachine }, ...updates.slice(1)];
+
+  const voiceLogs: VoiceLog[] = [];
+  const recs: Recommendation[] = [];
+
+  for (const u of updates) {
+    const machine = u.machine_id ? machines.find((m) => m.id === u.machine_id) ?? null : null;
+    const zoneId = machine?.zone_id ?? b.zone_id ?? "zone-b";
+    const fm = foremanForZone(zoneId);
+    const fmId = b.foreman_id ?? fm.id;
+    const fmName = b.foreman_name ?? fm.name;
+    const type = u.type;
+
+    // Reflect the reported state on the machine record.
+    if (machine) {
+      const stopped = type === "issue_report" || type === "spec_mismatch" || type === "offhire_confirmation" || !!b.form?.stopped_working || /band|stop|idle|nahi chal/i.test(u.summary);
+      await store.update("machines", machine.id, {
+        sim: { working: !stopped, last_worked_at: now, hours_per_day: machine.sim?.hours_per_day ?? 6, left_site_at: machine.sim?.left_site_at },
+      });
+    }
+
+    const voiceLog: VoiceLog = {
+      id: uid("vl_"),
+      foreman_id: fmId,
+      foreman_name: fmName,
+      zone_id: zoneId,
+      machine_id: machine?.id ?? null,
+      type,
+      status: "done",
+      transcript,
+      translation_en: translation,
+      summary: u.summary || translation,
+      language,
+      confidence: Math.round(u.confidence * 100) / 100,
+      extracted_points: [...(qrMachine === machine?.id ? [{ key: "QR scanned", value: qrMachine! }] : []), ...u.extracted_points],
+      audio_blob_id: blobId,
+      audio_mime: b.mime,
+      photo_blob_id: photoId,
+      source,
+      channel: b.channel ?? "app",
+      client_id: b.client_id,
+      model,
+      created_at: now,
+    };
+    await store.insert("voice_logs", voiceLog);
+    voiceLogs.push(voiceLog);
+
+    // Breakdown, damage or wrong spec: open an issue, hold payment, draft a vendor complaint.
+    if (machine && (issueTypes.has(type) || b.form?.stopped_working || b.form?.kind)) {
+      const issueKind: Issue["kind"] = b.form?.kind ?? (type === "spec_mismatch" ? "wrong_spec" : /damage|broken/i.test(u.summary) ? "damage" : "not_working");
+      const vendor = vendors.find((v) => v.id === machine.vendor_id);
+      const contract = contracts.find((c) => c.id === machine.contract_id);
+      const issue: Issue = {
+        id: uid("is_"), machine_id: machine.id, zone_id: machine.zone_id, kind: issueKind,
+        note: u.summary || translation, voice_log_id: voiceLog.id, photo_blob_id: photoId ?? undefined,
+        reported_by: fmId, reported_by_name: fmName, status: "open", created_at: now,
+      };
+      const equipLine = contract?.doc_text.split("\n").find((l) => l.startsWith("Equipment:")) ?? `Equipment: ${machine.label}`;
+      const facts = {
+        machine: `${machine.id} (${machine.label})`, contract: contract?.id, contracted_equipment: equipLine,
+        problem: ISSUE_LABEL[issueKind], foreman_note: u.summary || translation, reported: `${fmtDateTime(now)} by ${fmName}`,
+        request: "Replace or repair the machine, and confirm. Hire charges are on hold until resolved.",
+      };
+      const email: Email = {
+        id: uid("em_"), kind: "complaint", machine_id: machine.id, decision_key: `issue:${issue.id}`, to: vendor?.email ?? "",
+        subject: `${ISSUE_LABEL[issueKind]} — ${machine.id} (${contract?.id ?? "hire agreement"})`,
+        body: [
+          `Dear ${vendor?.name ?? "hire desk"},`, "",
+          `Our foreman (${fmName}) reported an update on ${machine.id} (${machine.label}) on ${fmtDateTime(now)}: ${ISSUE_LABEL[issueKind].toLowerCase()}.`,
+          `Site report: "${u.summary || translation}"`,
+          `${contract?.id ?? "The hire agreement"} states: ${equipLine.replace("Equipment: ", "")}.`, "",
+          facts.request, "", `Plant Desk, Sample Site (sent via Trana AI)`,
+        ].join("\n"),
+        attachment_name: `${machine.id}-foreman-report.txt`,
+        attachment_csv: `machine,${machine.id}\nissue,${ISSUE_LABEL[issueKind]}\nforeman,${fmName}\nreported,${now}\nnote,"${(u.summary || translation).replace(/"/g, "'")}"\n`,
+        status: "draft", trigger: "issue", drafted_by: "template", created_at: now,
+      };
+      issue.complaint_email_id = email.id;
+      await store.insert("issues", issue);
+      await store.insert("emails", email);
+      const run = await queueRun("draft_email", { email_id: email.id, kind: "complaint", facts }, `run_${email.id}`);
+      after(() => executeRun(run.id));
+    }
+
+    const c0 = u.compared_clauses[0];
+    const cite = c0 ? `${c0.doc_title} clause ${c0.clause}` : "the hire agreement";
+    const mName = machine?.id ?? "machine";
+    const recommendation = u.recommendation || (
+      type === "spec_mismatch" ? `Hold payment on ${mName} and ask the vendor for the contracted machine, citing ${cite}.`
+        : type === "issue_report" || b.form?.stopped_working ? `Put ${mName} hire charges on hold and check the repair and off-hire terms in ${cite}.`
+          : type === "offhire_confirmation" ? `Send the off-hire notice for ${mName} today, per ${cite}.`
+            : `Logged the update for ${machine?.id ?? "the site"} and compared it with the signed clauses.`
+    );
+    const rec: Recommendation = {
+      id: uid("rec_"),
+      machine_id: machine?.id ?? null,
+      zone_id: zoneId,
+      foreman_id: fmId,
+      foreman_name: fmName,
+      voice_log_id: voiceLog.id,
+      foreman_input: transcript,
+      extracted_points: voiceLog.extracted_points ?? [],
+      compared_clauses: u.compared_clauses,
+      comparison_summary: u.comparison_summary || `Compared ${u.extracted_points.length} foreman data point(s) with ${u.compared_clauses.length} signed clause(s).`,
+      recommendation,
+      action: u.action,
+      confidence: voiceLog.confidence,
+      model,
+      created_at: now,
+    };
+    await store.insert("recommendations", rec);
+    recs.push(rec);
+
+    // Kaya API pipeline (live when KAYA_API_KEY is set, placeholder otherwise).
+    await pushToKaya("foreman_recommendation", {
+      recommendation_id: rec.id, machine_id: rec.machine_id, foreman: fmName, action: rec.action,
+      recommendation: rec.recommendation, extracted_points: rec.extracted_points,
+      clauses: rec.compared_clauses.map((c) => `${c.doc_title} cl.${c.clause}`), confidence: rec.confidence,
     });
   }
 
-  const blobId = b.audio_b64 && b.mime ? await saveBlob(b.audio_b64, b.mime) : null;
-  const photoId = image ? await saveBlob(image.base64, image.mimeType) : null;
-  const source: VoiceLog["source"] = image?.kind ?? (b.audio_b64 ? "voice" : b.text ? "voice" : "text");
-  const transcript = analysis?.transcript || rawText || (image?.kind === "form_scan" ? "(scanned form)" : image ? "(photo)" : "(voice input)");
-  const translation = analysis?.translation_en || transcript;
-  const extractedPoints = analysis?.extracted_points?.length
-    ? analysis.extracted_points
-    : [
-        ...(machineId ? [{ key: "machine", value: machineId }] : []),
-        ...(b.form?.stopped_working ? [{ key: "status", value: "stopped working" }] : []),
-        ...(b.form?.spec_change ? [{ key: "spec_change", value: b.form.spec_change }] : []),
-        ...(b.form?.meter_reading != null ? [{ key: "meter_reading", value: String(b.form.meter_reading) }] : []),
-        { key: "input", value: translation.slice(0, 140) },
-      ];
-
-  const matchedClauses = analysis?.compared_clauses?.length
-    ? analysis.compared_clauses
-    : rankedClauses.slice(0, 2).map((c) => ({ doc_title: c.doc_title, clause: c.number, page: c.page, quote: c.text }));
-
-  const voiceLog: VoiceLog = {
-    id: uid("vl_"),
-    foreman_id: fmId,
-    foreman_name: fmName,
-    zone_id: zoneId,
-    machine_id: machineId,
-    type: inferredType,
-    status: "done",
-    transcript,
-    translation_en: translation,
-    summary: analysis?.summary || translation,
-    language: analysis?.language || b.lang || "hi",
-    confidence: Math.round((analysis?.confidence ?? 0.85) * 100) / 100,
-    extracted_points: extractedPoints,
-    audio_blob_id: blobId,
-    audio_mime: b.mime,
-    photo_blob_id: photoId,
-    source,
-    channel: b.channel ?? "app",
-    client_id: b.client_id,
-    model: analysis?.model ?? "rules-fallback",
-    created_at: now,
-  };
-  await store.insert("voice_logs", voiceLog);
-
-  // If the foreman reported stopped working, spec mismatch, or damage, open/record an issue + hold draft.
-  if (machine && (inferredType === "spec_mismatch" || inferredType === "issue_report" || b.form?.stopped_working || b.form?.kind)) {
-    const issueKind: Issue["kind"] = b.form?.kind ?? (inferredType === "spec_mismatch" ? "wrong_spec" : /damage|broken/i.test(translation) ? "damage" : "not_working");
-    const vendor = vendors.find((v) => v.id === machine.vendor_id);
-    const contract = contracts.find((c) => c.id === machine.contract_id);
-    const issue: Issue = {
-      id: uid("is_"), machine_id: machine.id, zone_id: machine.zone_id, kind: issueKind,
-      note: translation, voice_log_id: voiceLog.id, photo_blob_id: photoId ?? undefined, reported_by: fmId, reported_by_name: fmName, status: "open", created_at: now,
-    };
-    const equipLine = contract?.doc_text.split("\n").find((l) => l.startsWith("Equipment:")) ?? `Equipment: ${machine.label}`;
-    const facts = {
-      machine: `${machine.id} (${machine.label})`, contract: contract?.id, contracted_equipment: equipLine,
-      problem: ISSUE_LABEL[issueKind], foreman_note: translation, reported: `${fmtDateTime(now)} by ${fmName}`,
-      request: "Replace or repair the machine, and confirm. Hire charges are on hold until resolved.",
-    };
-    const email: Email = {
-      id: uid("em_"), kind: "complaint", machine_id: machine.id, decision_key: `issue:${issue.id}`, to: vendor?.email ?? "",
-      subject: `${ISSUE_LABEL[issueKind]} — ${machine.id} (${contract?.id ?? "hire agreement"})`,
-      body: [
-        `Dear ${vendor?.name ?? "hire desk"},`, "",
-        `Our foreman (${fmName}) reported an update on ${machine.id} (${machine.label}) on ${fmtDateTime(now)}: ${ISSUE_LABEL[issueKind].toLowerCase()}.`,
-        `Site report: "${translation}"`,
-        `${contract?.id ?? "The hire agreement"} states: ${equipLine.replace("Equipment: ", "")}.`, "",
-        facts.request, "", `Plant Desk, Sample Site (sent via Trana AI)`,
-      ].join("\n"),
-      attachment_name: `${machine.id}-foreman-report.txt`,
-      attachment_csv: `machine,${machine.id}\nissue,${ISSUE_LABEL[issueKind]}\nforeman,${fmName}\nreported,${now}\nnote,"${translation.replace(/"/g, "'")}"\n`,
-      status: "draft", trigger: "issue", drafted_by: "template", created_at: now,
-    };
-    issue.complaint_email_id = email.id;
-    await store.insert("issues", issue);
-    await store.insert("emails", email);
-    const run = await queueRun("draft_email", { email_id: email.id, kind: "complaint", facts }, `run_${email.id}`);
-    after(() => executeRun(run.id));
-  }
-
-  const recommendationText = analysis?.recommendation || (
-    inferredType === "spec_mismatch"
-      ? `Hold payment on ${machineId ?? "machine"} and request spec replacement citing ${matchedClauses[0] ? `${matchedClauses[0].doc_title} clause ${matchedClauses[0].clause}` : "hire specification"}.`
-      : inferredType === "issue_report" || b.form?.stopped_working
-        ? `Put ${machineId ?? "machine"} hire charges on hold and review off-hire/repair terms per ${matchedClauses[0] ? `${matchedClauses[0].doc_title} clause ${matchedClauses[0].clause}` : "contract clauses"}.`
-        : `Logged update for ${machineId ?? "site"} and compared against signed clauses.`
-  );
-
-  const rec: Recommendation = {
-    id: uid("rec_"),
-    machine_id: machineId,
-    zone_id: zoneId,
-    foreman_id: fmId,
-    foreman_name: fmName,
-    voice_log_id: voiceLog.id,
-    foreman_input: transcript,
-    extracted_points: extractedPoints,
-    compared_clauses: matchedClauses,
-    comparison_summary: analysis?.comparison_summary || `Compared ${extractedPoints.length} extracted foreman data point(s) against ${matchedClauses.length} signed document clause(s).`,
-    recommendation: recommendationText,
-    action: analysis?.action ?? (inferredType === "spec_mismatch" ? "replace_spec" : inferredType === "issue_report" ? "hold_payment" : inferredType === "offhire_confirmation" ? "offhire" : "review"),
-    confidence: voiceLog.confidence,
-    model: analysis?.model ?? "rules-fallback",
-    created_at: now,
-  };
-  await store.insert("recommendations", rec);
-
-  // Dispatch through Kaya API pipeline (live when KAYA_API_KEY is set, placeholder otherwise).
-  await pushToKaya("foreman_recommendation", {
-    recommendation_id: rec.id,
-    machine_id: machineId,
-    foreman: fmName,
-    action: rec.action,
-    recommendation: rec.recommendation,
-    extracted_points: extractedPoints,
-    clauses: matchedClauses.map((c) => `${c.doc_title} cl.${c.clause}`),
-    confidence: rec.confidence,
-  });
-
+  const fmName = voiceLogs[0].foreman_name;
   await store.insert("mcp_calls", {
     id: uid("mcp_"),
     caller: b.channel === "lora" ? `LoRa base station (${fmName})` : `Foreman App (${fmName})`,
     tool: "foreman_clause_compare",
-    args: { machine_id: machineId, points: extractedPoints.length, clauses: matchedClauses.length },
-    response: { data: { recommendation: rec.recommendation, action: rec.action }, confidence: rec.confidence, citations: matchedClauses },
+    args: { machines: recs.map((r) => r.machine_id), clauses: recs.reduce((n, r) => n + r.compared_clauses.length, 0) },
+    response: { data: recs.map((r) => ({ machine_id: r.machine_id, recommendation: r.recommendation, action: r.action })), confidence: Math.min(...recs.map((r) => r.confidence)), citations: recs.flatMap((r) => r.compared_clauses) },
     ms: 0,
     note: translation.slice(0, 160),
     created_at: now,
   });
 
+  const first = recs[0];
   return {
-    voice_log: voiceLog,
-    recommendation: rec,
-    reply_hi: analysis?.reply_hi || `Samajh gaya. ${machineId ? `${machineId} ka update` : "Update"} server par save karke clauses se compare kar diya hai.`,
-    reply_en: analysis?.reply_en || recommendationText,
-    reply_local: analysis?.reply_local || (/^en/i.test(b.lang ?? "") ? "Saved. The project manager will see it now." : "Samajh gaya. Update save ho gaya, project manager ko dikh raha hai."),
+    voice_log: voiceLogs[0],
+    voice_logs: voiceLogs,
+    recommendation: first,
+    recommendations: recs,
+    reply_hi: analysis?.reply_hi || `समझ गया। ${first.machine_id ? `${first.machine_id} का अपडेट` : "अपडेट"} प्रोजेक्ट मैनेजर को भेज दिया।`,
+    reply_en: analysis?.reply_en || first.recommendation,
+    reply_local: analysis?.reply_local || (/^en/i.test(b.lang ?? "") ? "Got it. Sent to the project manager." : "समझ गया। अपडेट प्रोजेक्ट मैनेजर को भेज दिया।"),
     reply_lang: analysis?.reply_lang || b.lang || "hi-IN",
   };
 }

@@ -86,6 +86,9 @@ export function speak(text: string, done: () => void, lang = "en-IN") {
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang;
+  // Calm, soothing delivery: a little slower and a little lower than the default.
+  u.rate = 0.9;
+  u.pitch = 0.95;
   const base = lang.split("-")[0];
   const v = synth.getVoices().find((x) => x.lang === lang) ?? synth.getVoices().find((x) => x.lang.startsWith(base));
   if (v) u.voice = v;
@@ -116,6 +119,25 @@ export function takePhoto(): Promise<string | null> {
     };
     input.click();
   });
+}
+
+// ---------------------------------------------------------------- QR
+/** Takes a photo and reads a QR code from it (Chrome's BarcodeDetector). Returns null if there is none. */
+export async function scanQr(): Promise<string | null> {
+  type Detector = { detect(src: ImageBitmapSource): Promise<{ rawValue: string }[]> };
+  const BD = (globalThis as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+  if (!BD) return null;
+  const dataUrl = await takePhoto();
+  if (!dataUrl) return null;
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const codes = await new BD({ formats: ["qr_code"] }).detect(img);
+    return codes[0]?.rawValue ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- LoRa sender (Bluetooth LE)

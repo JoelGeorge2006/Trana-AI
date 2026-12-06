@@ -6,6 +6,7 @@ import { api, useSnapshot } from "./client";
 import Link from "next/link";
 import { Shell } from "./Header";
 import { UnderTheHood } from "./UnderTheHood";
+import { QrStickers } from "./QrStickers";
 
 function Card({ title, children, desc }: { title: string; desc?: string; children: React.ReactNode }) {
   return (
@@ -77,6 +78,7 @@ TR1|<client_id>|<foreman_id>|<lang>|<machine or ->|<N|S|M|D|O|H>|<text>`}</pre>
             <Link href="/app" className="underline-offset-2 hover:underline">Foreman app (web)</Link>
           </div>
         </Card>
+        {snap && <QrStickers snap={snap} />}
         {snap && <UnderTheHood snap={snap} />}
       </main>
     </Shell>

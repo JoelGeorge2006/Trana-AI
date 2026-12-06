@@ -43,8 +43,9 @@ export function useVoice(lang: SpeechLang, onFinal: (text: string) => void) {
       onStart: () => { setState((s) => (s === "speaking" ? s : "listening")); setError(null); },
       onSpeech: () => setState("hearing"),
       onPartial: (t) => { setInterim(t); setState("hearing"); },
-      onFinal: (t) => { setInterim(""); finalCb.current(t); },
+      onFinal: (t) => { console.info("[trana] heard:", t); setInterim(""); finalCb.current(t); },
       onError: (code, detail) => {
+        console.info("[trana] speech error:", code, detail ?? "");
         if (code === "not-allowed") { active.current = false; setState("denied"); setError("Microphone permission is off."); }
         else if (code === "network") { setState("offline"); setError("Speech recognition needs internet."); }
         else if (code === "other") setError(detail ?? "Speech error");

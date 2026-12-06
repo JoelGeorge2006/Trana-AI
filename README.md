@@ -14,6 +14,8 @@ Trana AI helps construction site teams stop silent equipment rental waste, preve
    - Languages: Hindi, English, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati. Gemini replies in the language the foreman used.
    - **Scan form**: photo of a paper log sheet, delivery challan or breakdown form. Gemini reads every field into data points.
    - **Take photo**: photo of the machine (damage, nameplate). It is attached to the report and to any vendor complaint.
+   - **One report, many machines**: "DG-02 aaj bhi band raha. Zone B ka kaam khatam. SL-07 teen din se idle." becomes one record and one clause-cited recommendation per machine. Trana repeats the points back and asks for a photo. On "yes", the foreman scans the machine's QR sticker (printed from `/admin`) and photographs the hour meter.
+   - The voice is calm: speech rate 0.88 and slightly lower pitch.
    - **No network**: short text reports go over **LoRa** to the PM base station (see [docs/LORA.md](docs/LORA.md)). Photos wait on the phone and upload when the internet is back. Duplicates are dropped by `client_id`.
 2. **Data Point & Clause Extraction**
    - Voice & form inputs are converted into structured operational data points (`Machine`, `Status`, `Spec issue`, `Meter reading`, `Availability`).
@@ -37,7 +39,7 @@ Trana AI helps construction site teams stop silent equipment rental waste, preve
 | **`/analytics`** | Two savings tabs (**Saved so far** / **Can still save**), interactive **Relationship graph** with inline `Zone → Machine → Machine # → Foreman → Voice logs` drill-down, and a full-width **Real-time voice recordings & transcripts** panel synced to graph node clicks and auto-updating live. |
 | **`/mail`** | Site office inbox/outbox for vendor off-hire notices, invoice disputes, and machine spec/damage complaints drafted from verified evidence. |
 | **`/documents`** | Drag-and-drop **Upload files** workflow, document search (`?doc_q=`), clause keyword search (`?q=`), key term extraction, and automatic + manual **Feed clauses to Gemini** pipeline. |
-| **`/admin`** | Demo clock time-shift, **LoRa base station** status and bridge command, LLM/MCP observability logs (`UnderTheHood`), and sample site reset. |
+| **`/admin`** | Demo clock time-shift, **LoRa base station** status and bridge command, machine QR stickers, LLM/MCP observability logs (`UnderTheHood`), and sample site reset. |
 | **`/app`** | Web version of the foreman app (same screens as the Android APK; no LoRa). |
 
 ---
@@ -78,10 +80,11 @@ Trana AI helps construction site teams stop silent equipment rental waste, preve
 ### 4. Mobile Companion (Native Android APK)
 - **Capacitor 8 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`)** (`ai.trana.companion`)
 - **Vite 8 (`vite` + `@vitejs/plugin-react`)** bundling shared React companion screens with platform swap (`src/components/companion/platform.ts` ↔ `mobile/src/platform.native.ts`)
-- **Native Device Plugins** (only four):
+- **Native Device Plugins** (five):
   - `@capacitor-community/speech-recognition` (always-on listening for `"Hey Trana"`)
   - `@capacitor-community/text-to-speech` (spoken replies in the foreman's language)
   - `@capacitor/camera` (Scan form, Take photo)
+  - `@capacitor-mlkit/barcode-scanning` (machine QR sticker)
   - `@capacitor-community/bluetooth-le` (link to the LoRa sender: Nordic UART or HM-10)
 - Built with **JDK 21**, **Gradle**, and **Android SDK 36**.
 

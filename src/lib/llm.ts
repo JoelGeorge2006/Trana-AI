@@ -305,6 +305,20 @@ export interface ForemanAnalysis {
   reply_lang: string;
   action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
   confidence: number;
+  /** One entry per machine the foreman talked about (a report can cover several machines). */
+  machine_updates: MachineUpdate[];
+}
+
+export interface MachineUpdate {
+  machine_id: string;
+  type: LogType;
+  summary: string;
+  extracted_points: { key: string; value: string }[];
+  compared_clauses: { doc_title: string; clause: string; page: number | null; quote: string }[];
+  comparison_summary: string;
+  recommendation: string;
+  action: ForemanAnalysis["action"];
+  confidence: number;
 }
 
 export async function analyzeForemanWithClauses(input: {
@@ -336,7 +350,7 @@ export async function analyzeForemanWithClauses(input: {
     required: [
       "transcript", "language", "translation_en", "summary", "type", "machine_id",
       "extracted_points", "compared_clauses", "comparison_summary", "recommendation",
-      "reply_hi", "reply_en", "reply_local", "reply_lang", "action", "confidence",
+      "reply_hi", "reply_en", "reply_local", "reply_lang", "action", "confidence", "machine_updates",
     ],
     properties: {
       transcript: { type: "string" },
@@ -365,6 +379,34 @@ export async function analyzeForemanWithClauses(input: {
       reply_lang: { type: "string" },
       action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
       confidence: { type: "number" },
+      machine_updates: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["machine_id", "type", "summary", "extracted_points", "compared_clauses", "comparison_summary", "recommendation", "action", "confidence"],
+          properties: {
+            machine_id: { type: "string", enum: fleetIds },
+            type: { type: "string", enum: [...LOG_TYPES] },
+            summary: { type: "string" },
+            extracted_points: {
+              type: "array",
+              items: { type: "object", required: ["key", "value"], properties: { key: { type: "string" }, value: { type: "string" } } },
+            },
+            compared_clauses: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["doc_title", "clause", "page", "quote"],
+                properties: { doc_title: { type: "string" }, clause: { type: "string" }, page: { type: ["integer", "null"] }, quote: { type: "string" } },
+              },
+            },
+            comparison_summary: { type: "string" },
+            recommendation: { type: "string" },
+            action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
+            confidence: { type: "number" },
+          },
+        },
+      },
     },
   };
   const { data, model } = await callJSON<ForemanAnalysis>({
@@ -377,13 +419,19 @@ export async function analyzeForemanWithClauses(input: {
       "2) Compare those extracted data points and form inputs directly against the provided signed_clauses (monthly rate, rental period, notice days, delivery & pickup fees, running hours, specification, damage terms). " +
       "3) Cite the exact compared_clauses verbatim from signed_clauses (doc_title, clause number, page, quote). If no clause matches, leave compared_clauses empty and say so. " +
       "4) Write comparison_summary and recommendation in plain, everyday English (no legal or commercial jargon like 'mobilisation', 'demobilisation', 'pro-rated', or 're-hire'), always using the machine's full name and ID (for example, '10 m Scissor Lift (SL-07)'). Also give short spoken confirmations in Hinglish/Hindi (reply_hi) and English (reply_en). " +
-      "5) reply_local: one or two short spoken sentences in the SAME language and script the foreman used (Tamil in Tamil script, Hindi in Devanagari, English in English, and so on); repeat back what you understood (machine and problem) and say it is sent to the project manager. Never claim a repair, payment or off-hire is done. reply_lang: its BCP-47 code with -IN region (for example ta-IN, hi-IN, en-IN). If there is no speech, use phone_language. " +
+      "5) reply_local: a calm, short spoken reply in the SAME language the foreman used, written in that language's own script so text-to-speech reads it well (Hindi and Hinglish in Devanagari, Tamil in Tamil script, English in English). Keep machine IDs like DG-02 in Latin letters. " +
+      "Form: 'Got it.' + a very short recap of each data point (machine + state, zone + state) + 'Do you want to send a photo?'. Example for Hindi: 'समझ गया। DG-02 बंद, SL-07 तीन दिन से idle, ज़ोन B का काम पूरा। कोई फ़ोटो भेजनी है?'. " +
+      "If an image was sent (image_kind set), do not ask for a photo; instead recap what was read. Never claim a repair, payment or off-hire is done. reply_lang: its BCP-47 code with -IN region (for example ta-IN, hi-IN, en-IN). If there is no speech, use phone_language. " +
       "6) If image_kind is form_scan, the image is a paper site form (log sheet, delivery challan, breakdown or handover form): read every field (machine, date, hours, meter, status, remarks, signatures) into extracted_points and use it as the foreman input; transcript is the readable text of the form. " +
       "If image_kind is photo, describe only what is visible (damage, nameplate, model, capacity) as data points; do not guess what is not visible. " +
+      "7) machine_updates: one entry for EACH machine the foreman mentions, with its own type, data points, compared clauses, recommendation and action. " +
+      "A zone-level statement (for example 'Zone B work is finished') applies to the machines in that zone from fleet: add an update for each such machine (usually action offhire or move, citing notice and hire-period clauses), unless the foreman said something else about it. " +
+      "If no machine is mentioned or implied, machine_updates is empty. The top-level machine_id, type, recommendation and action describe the most urgent update. " +
       `machine_id must be one of ${fleetIds.join(", ")} or null.`,
     parts,
   });
   if (data.machine_id && !fleetIds.includes(data.machine_id)) data.machine_id = null;
+  data.machine_updates = (data.machine_updates ?? []).filter((u, i, a) => fleetIds.includes(u.machine_id) && a.findIndex((x) => x.machine_id === u.machine_id) === i);
   return { ...data, model };
 }
 
