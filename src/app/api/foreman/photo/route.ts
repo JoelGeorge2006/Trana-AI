@@ -3,6 +3,7 @@ import { executeRun, queueRun } from "@/lib/actions";
 import { foremanForZone } from "@/lib/foremen";
 import { pushToKaya } from "@/lib/kaya";
 import { bad } from "@/lib/auth";
+import { sessionFrom } from "@/lib/session";
 import { ensureSeeded } from "@/lib/store";
 import { uid } from "@/lib/util";
 
@@ -13,6 +14,8 @@ export const maxDuration = 60;
  * Body: { machine_id, data_url, scanned_qr?, zone_id?, foreman_id?, foreman_name?, synthetic? }
  */
 export async function POST(req: Request) {
+  const session = sessionFrom(req);
+  if (!session) return Response.json({ error: "Sign in first." }, { status: 401 });
   const b = (await req.json().catch(() => null)) as {
     machine_id?: string;
     data_url?: string;

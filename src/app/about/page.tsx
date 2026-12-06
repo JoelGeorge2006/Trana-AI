@@ -52,8 +52,8 @@ export default function About() {
         <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[14px] text-zinc-800">
           <li>Clone the <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline underline-offset-4">repository</a>.</li>
           <li>Run <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">npm install</code>.</li>
-          <li>Run <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">npm run dev</code> and open localhost:3000. The admin PIN is 0000 in development.</li>
-          <li>Optional: set ANTHROPIC_API_KEY for document reading, photo reading and translation.</li>
+          <li>Run <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">docker compose up --build</code> or <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">npm run dev</code> and sign in on <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">/login</code>.</li>
+          <li>Set <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">GEMINI_API_KEY</code> for document clause extraction, foreman voice analysis, photo reading, and translation.</li>
         </ol>
         <p className="mt-10 text-[12px] text-zinc-500">Powered by Kaya AI · Amber MCP Agent. Sample vendors, contracts and invoices are test data and are marked “sample”.</p>
       </main>

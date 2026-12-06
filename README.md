@@ -134,9 +134,15 @@ Inference runs through Google's `@google/genai` SDK (`src/lib/llm.ts`) with auto
 
 ---
 
-## Setup & Deployment (Always-On Cloud + Supabase)
+## Setup & Deployment (Docker, Local Dev, Cloud + Supabase)
 
-### 1. Local Development
+### 1. Run Anywhere with Docker Compose (Recommended for Reviewers)
+```bash
+cp .env.example .env.local   # optional: add GEMINI_API_KEY and/or Supabase keys
+docker compose up --build    # http://localhost:3000 (MCP at http://localhost:3000/api/mcp)
+```
+
+### 2. Local Node Development
 ```bash
 npm install
 cp .env.example .env.local
@@ -144,7 +150,7 @@ cp .env.example .env.local
 npm run dev -- -p 3001
 ```
 
-### 2. Connect Supabase (Persistent PostgreSQL + Realtime)
+### 3. Connect Supabase (Persistent PostgreSQL + Realtime)
 1. In your Supabase Dashboard, open **SQL Editor** and execute [`supabase/schema.sql`](supabase/schema.sql) once (creates all 24 JSONB tables, RLS policies, and `supabase_realtime` publications).
 2. In `.env.local` (and your Vercel project environment variables), set:
    ```env
@@ -157,12 +163,12 @@ npm run dev -- -p 3001
    ```
 3. On first HTTP request, `ensureSeeded()` in `src/lib/store.ts` automatically populates empty Supabase tables.
 
-### 3. Deploy Always-On to Vercel (No Laptop Needed)
+### 4. Deploy Always-On to Vercel (No Laptop Needed)
 1. Import `JoelGeorge2006/Trana-AI` (`main` branch) in [vercel.com/new](https://vercel.com/new).
 2. Add the environment variables above (optional: `RESEND_API_KEY`, `KAYA_API_KEY`, `CRON_SECRET`).
 3. Deploy — your MCP endpoint is live at `https://<your-app>.vercel.app/api/mcp`.
 
-### 4. Android Companion App (USB Debugging or Hosted Server)
+### 5. Android Companion App (USB Debugging or Hosted Server)
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
