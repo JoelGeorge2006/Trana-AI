@@ -38,7 +38,7 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
 
 // ---------------------------------------------------------------- live snapshot
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SB_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const SB_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const LIVE_TABLES = ["packets", "tag_state", "voice_logs", "recommendations", "emails", "mcp_calls", "agent_runs", "actions", "machines", "sites", "contracts", "invoices"];
 
 export function useSnapshot() {
