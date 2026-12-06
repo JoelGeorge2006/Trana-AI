@@ -186,7 +186,7 @@ export function DocumentsPage() {
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Document title (optional)"
+              placeholder="Title (optional)"
               className="h-9 rounded-xl bg-zinc-100 px-3 text-[12.5px] text-ink outline-none placeholder:text-zinc-500 focus-visible:ring-2 focus-visible:ring-ink/20"
             />
             <select
@@ -238,8 +238,13 @@ export function DocumentsPage() {
             />
           </div>
 
-          {/* Stacked file progress / uploaded items matching reference */}
-          <ul className="mt-4 space-y-2">
+          <div className="mt-4 mb-2 flex items-center justify-between text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+            <span>Files ({visibleDocs.length})</span>
+            {visibleDocs.length > 5 && <span className="font-normal normal-case text-zinc-400">Scroll for more</span>}
+          </div>
+
+          {/* Stacked file progress / uploaded items (capped at ~5-6 visible items, scrollable) */}
+          <ul className="scroll-contain max-h-[410px] space-y-2 overflow-y-auto p-0.5 pr-1">
             {queue.map((item) => (
               <li key={item.localId} className="rounded-2xl bg-white p-3 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]">
                 <div className="flex items-center gap-3">
