@@ -1,198 +1,563 @@
+<div align="center">
+
+<img src="public/logo.jpg" alt="Trana AI" width="120"/>
+
 # Trana AI
 
-Trana AI helps construction site teams stop silent equipment rental waste, prevent unnecessary new rentals, and challenge billing errors by turning **foreman voice, form-scan and photo updates** and **signed rental contract clauses** into verified, clause-cited recommendations.
+### Voice-first rental equipment intelligence for Indian construction sites
 
-> **Foremen speak on site, signed clauses set the rules, Gemini compares both, and Kaya Amber MCP exposes every decision.**
+*The foreman speaks. The signed contract sets the rules. Trana AI tells the project manager what to off-hire, move, keep, hold or dispute, and cites the clause.*
 
----
+![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)
+![Gemini](https://img.shields.io/badge/Google_Gemini-3.8_Flash_%7C_3.5_Flash--Lite-8E75B2?logo=googlegemini&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-111111)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres_%2B_Realtime-3FCF8E?logo=supabase&logoColor=white)
+![Capacitor](https://img.shields.io/badge/Capacitor-8_Android-119EFF?logo=capacitor&logoColor=white)
+![LoRa](https://img.shields.io/badge/LoRa-offline_link-E7352C)
+![Vercel](https://img.shields.io/badge/Vercel-ready-000000?logo=vercel&logoColor=white)
 
-## How Trana AI Works
+**Kaya AI Grand Challenge · Track 02 · Contextual Intelligence · Student division**
 
-1. **Foreman phone app (`"Hey Trana"` wake phrase)**
-   - The website is for the project manager. The phone app is for the foreman only.
-   - The foreman signs in with email and password, then says **"Hey Trana"**. The app answers in the same language and asks for the update (machine stopped, wrong specification, damage, hour-meter reading, ready to off-hire).
-   - Languages: Hindi, English, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati. Gemini replies in the language the foreman used.
-   - **Scan form**: photo of a paper log sheet, delivery challan or breakdown form. Gemini reads every field into data points.
-   - **Take photo**: photo of the machine (damage, nameplate). It is attached to the report and to any vendor complaint.
-   - **One report, many machines**: "DG-02 aaj bhi band raha. Zone B ka kaam khatam. SL-07 teen din se idle." becomes one record and one clause-cited recommendation per machine. Trana repeats the points back and asks for a photo. On "yes", the foreman scans the machine's QR sticker (printed from `/admin`) and photographs the hour meter.
-   - The voice is calm: speech rate 0.88 and slightly lower pitch.
-   - **No network**: short text reports go over **LoRa** to the PM base station (see [docs/LORA.md](docs/LORA.md)). Photos wait on the phone and upload when the internet is back. Duplicates are dropped by `client_id`.
-2. **Data Point & Clause Extraction**
-   - Voice & form inputs are converted into structured operational data points (`Machine`, `Status`, `Spec issue`, `Meter reading`, `Availability`).
-   - Rental contracts, specification sheets, and invoices uploaded on `/documents` are split into searchable clauses (`src/lib/documents.ts`) with extracted key commercial terms (`notice period`, `monthly rate`, `running-hour cap`, `delivery/pickup charge`).
-3. **Gemini Comparison & Deterministic Audit Engine**
-   - Google Gemini (`gemini-3.8-flash` with automatic fallback to `gemini-3.5-flash-lite`) compares extracted foreman data points against signed contract clauses (`src/lib/llm.ts`, `src/lib/foreman.ts`) to produce plain-English recommendations with confidence scores and exact clause quotes.
-   - Rupee math (`Rent per day`, `Lost on idle machines`, `Saved, verified`, `Can still save`) is computed deterministically by the engine (`src/lib/engine.ts`) — never invented by the LLM.
-4. **Action Execution & Kaya AI Amber MCP**
-   - Every recommendation includes a **Proceed** action button (`POST /api/recommendations/act`) to draft off-hire notices, payment holds, equipment move requests, or vendor issue emails managed in `/mail`.
-   - The full decision and clause pipeline is exposed over Streamable HTTP MCP (`/api/mcp`) and synced to the **Kaya API pipeline** (`src/lib/kaya.ts`, `src/app/api/kaya/route.ts`).
+</div>
 
 ---
 
-## Dashboard & Navigation (`/` · `/chat` · `/analytics` · `/mail` · `/documents` · `/admin`)
+## Contents
 
-| Route | Purpose |
-|---|---|
-| **`/login`** | Admin / Foreman authentication (`HttpOnly` signed `trana_session` cookie via `src/proxy.ts`). Default seeded admin: `admin@trana.site` / `trana-admin`. |
-| **`/` Overview** | **Live fleet** interactive 3D machine model (`Three.js` / `@react-three/fiber`) + relationship graph toggle + 4 live rupee counters paired side-by-side with **Recommendations** (`Proceed` action buttons), followed by **Foreman voice inputs** and **Fleet by zone**. |
-| **`/chat`** | **Gemini Assistant** connected to Kaya MCP tools (`gemini-3.8-flash`), **Gemini model recommendations** card, and a full-width horizontal **Kaya MCP Server Console** showing the live 4-stage AI Analysis Pipeline (`Voice & form input` → `Extracted data points` → `Signed clauses matched` → `AI model recommendation`) and live MCP tool calls. |
-| **`/analytics`** | Two savings tabs (**Saved so far** / **Can still save**), interactive **Relationship graph** with inline `Zone → Machine → Machine # → Foreman → Voice logs` drill-down, and a full-width **Real-time voice recordings & transcripts** panel synced to graph node clicks and auto-updating live. |
-| **`/mail`** | Site office inbox/outbox for vendor off-hire notices, invoice disputes, and machine spec/damage complaints drafted from verified evidence. |
-| **`/documents`** | Drag-and-drop **Upload files** workflow, document search (`?doc_q=`), clause keyword search (`?q=`), key term extraction, and automatic + manual **Feed clauses to Gemini** pipeline. |
-| **`/admin`** | Demo clock time-shift, **LoRa base station** status and bridge command, machine QR stickers, LLM/MCP observability logs (`UnderTheHood`), and sample site reset. |
-| **`/app`** | Web version of the foreman app (same screens as the Android APK; no LoRa). |
-
----
-
-## Technology & Tech Stack
-
-### 1. Frontend & Visualization
-- **Next.js 16.5.0** (App Router, Turbopack, Route Handlers, Cache Components, `src/proxy.ts` request/session middleware)
-- **React 19.3.1** & **TypeScript 5**
-- **Tailwind CSS 4.3.3** (`@tailwindcss/turbopack`, `@tailwindcss/vite`, `tw-animate-css`) with warm cream (`#f6f4ef`), amber/gold brand (`#f5b82e`), ink (`#111`), and custom halftone photography styling
-- **Radix UI (`radix-ui`) + shadcn UI primitives + `class-variance-authority` + `clsx` + `tailwind-merge`**
-- **Lucide React (`lucide-react`)** icons
-- **Three.js + `@react-three/fiber` + `@react-three/drei`** for interactive 3D fleet models (`public/models/generator.glb`, `scissor-lift.glb`)
-- **`react-force-graph-2d`** (`2D Canvas`) for the interactive Zone ↔ Machine ↔ Contract ↔ Schedule ↔ Invoice ↔ Vendor relationship graph
-- **Plus Jakarta Sans** (`@fontsource-variable/plus-jakarta-sans` & `next/font/google`) variable typography
-- **QRCode (`qrcode`)** for generating scannable machine tag stickers
-
-### 2. AI Models, Agents & Protocol Layer
-- **Google GenAI SDK (`@google/genai` `^3.7.0`)**
-  - **`gemini-3.8-flash`**: contract/invoice/schedule/clause extraction (`splitClauses`), cross-comparing clauses with foreman voice/form inputs (`analyzeForemanWithClauses`, `analyzeClausesForRecommendation`), tool-calling chat agent (`runAgent`), and plain-English vendor email drafting (`draftEmail`).
-  - **`gemini-3.5-flash-lite`**: multilingual speech transcription (`transcribeAudio`), translation (`translateSpeech`), voice intent parsing (`parseRequest`), hour-meter photo reading (`readHourMeter`), plus automatic transient `503`/`429` fallback from `gemini-3.8-flash`.
-- **Model Context Protocol (`@modelcontextprotocol/sdk` `^1.32.2`)**
-  - Stateless Streamable HTTP MCP Server at `POST /api/mcp` (`protocolVersion: 2025-06-18`) exposing 6 tools (`get_foreman_recommendations`, `get_actions`, `get_machine`, `audit_invoice`, `find_idle_equipment`, `search_clauses`).
-  - Scripted Amber MCP verification client (`POST /api/amber`).
-- **Kaya AI API Pipeline (`src/lib/kaya.ts`, `POST /api/kaya`)**
-  - Dispatches verified recommendations & document clause summaries to `KAYA_API_URL` using `KAYA_API_KEY` when configured (runs cleanly in placeholder mode when unset).
-- **Schema Validation**: **Zod (`zod` `^4.6.7`)** & strict JSON-schema responses from Gemini (`responseMimeType: "application/json"`, `responseJsonSchema`).
-
-### 3. Backend, Auth & Database (Supabase + Local Fallback)
-- **Supabase (`@supabase/supabase-js` `^2.120.0`)**
-  - PostgreSQL storage (`SupabaseStore` in `src/lib/store.ts`) across 24 normalized JSONB tables defined in `supabase/schema.sql`.
-  - Row Level Security (RLS) enabled on all tables (`service_role` server-side writes; `anon` read policies only on operational tables needed for Realtime; `users` and `blobs` restricted to server access).
-  - **Supabase Realtime** publication across `packets`, `tag_state`, `voice_logs`, `recommendations`, `emails`, `mcp_calls`, `agent_runs`, `actions`, `machines`, `sites`, `contracts`, and `invoices`.
-  - Automatic `MemoryStore` fallback for instant local dev when `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` are not set.
-- **Authentication & Security (`src/lib/session.ts`, `src/proxy.ts`)**
-  - Scrypt salted password hashing + timing-safe verification + HMAC-SHA256 signed `HttpOnly` session cookies (`trana_session`) for `admin` and `foreman` roles.
-
-### 4. Mobile Companion (Native Android APK)
-- **Capacitor 8 (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`)** (`ai.trana.companion`)
-- **Vite 8 (`vite` + `@vitejs/plugin-react`)** bundling shared React companion screens with platform swap (`src/components/companion/platform.ts` ↔ `mobile/src/platform.native.ts`)
-- **Native Device Plugins** (five):
-  - `@capacitor-community/speech-recognition` (always-on listening for `"Hey Trana"`)
-  - `@capacitor-community/text-to-speech` (spoken replies in the foreman's language)
-  - `@capacitor/camera` (Scan form, Take photo)
-  - `@capacitor-mlkit/barcode-scanning` (machine QR sticker)
-  - `@capacitor-community/bluetooth-le` (link to the LoRa sender: Nordic UART or HM-10)
-- Built with **JDK 21**, **Gradle**, and **Android SDK 36**.
-
-### 5. Developer Tooling & Verification
-- **ESLint 10 (`eslint-config-next` 16.5.0)** & `tsc --noEmit`
-- **Node 20+ / 25 runtime** & **Chrome CDP** automated layout/end-to-end verification
+1. [Quick start](#1-quick-start)
+2. [Environment variables and API keys](#2-environment-variables-and-api-keys)
+3. [What Trana AI does](#3-what-trana-ai-does)
+4. [System architecture](#4-system-architecture)
+5. [Technology stack](#5-technology-stack)
+6. [AI models](#6-ai-models)
+7. [External services](#7-external-services)
+8. [Components in detail](#8-components-in-detail)
+9. [LoRa link](#9-lora-link)
+10. [LoRa line protocol](#10-lora-line-protocol)
+11. [MCP server for Kaya Amber](#11-mcp-server-for-kaya-amber)
+12. [HTTP API reference](#12-http-api-reference)
+13. [Deployment](#13-deployment)
+14. [Security and privacy](#14-security-and-privacy)
+15. [Testing and verification](#15-testing-and-verification)
+16. [Repository map](#16-repository-map)
+17. [Challenge rules: how Trana AI meets them](#17-challenge-rules-how-trana-ai-meets-them)
+18. [License](#18-license)
 
 ---
 
-## MCP Server (`POST /api/mcp`)
+## 1. Quick start
 
-Stateless Streamable HTTP (`2025-06-18`) returning `{ data, confidence, needs_review, citations, generated_at, site_time }`:
-
-| Tool | Purpose |
-|---|---|
-| `get_foreman_recommendations` | Returns foreman voice & form inputs, extracted data points, matched signed agreement clauses, and AI recommendations. |
-| `get_actions` | Ranked queue of off-hire, internal move, invoice dispute, and review items with ₹ savings ranges. |
-| `get_machine` | Detailed machine evidence, zone, foreman voice logs, recommendations, and cited contract terms. |
-| `audit_invoice` | Line-by-line invoice check against GPS exit events, hour-meter photos, and contract hour caps + dispute draft. |
-| `find_idle_equipment` | Checks whether an idle same-type machine is available elsewhere on site before raising a new rental PO. |
-| `search_clauses` | Keyword + synonym search across uploaded rental contracts and specs, returning clause citations and text. |
-
----
-
-## Supabase Connection & Setup
-
-1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** in your Supabase dashboard and run [`supabase/schema.sql`](supabase/schema.sql) once. This creates all 24 tables, RLS policies, and the `supabase_realtime` publication.
-3. Copy `.env.example` to `.env.local` and set your credentials:
-   ```bash
-   cp .env.example .env.local
-   ```
-   Fill in:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `GEMINI_API_KEY`
-   - `SESSION_SECRET` (random 32+ char string in production)
-   - `GATEWAY_TOKENS` (`GW-01:<secret>`, used by the LoRa bridge)
-4. Start the server (`npm run dev`). On the first request, `ensureSeeded()` in `src/lib/store.ts` detects an empty `sites` table and seeds Supabase automatically (`store.kind === "supabase"`).
-
----
-
-## Deploy (Vercel)
-
-1. Supabase: run `supabase/schema.sql` once in the SQL Editor. Copy the **service role / secret key** (Project Settings → API). Without `SUPABASE_SERVICE_ROLE_KEY` the server uses an in-memory store, and data is lost on every cold start.
-2. Vercel → New Project → import this repository. Framework: Next.js (no changes).
-3. Environment variables (Production): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY`, `SESSION_SECRET`, `GATEWAY_TOKENS`, `CRON_SECRET`. Optional: `KAYA_API_URL`, `KAYA_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`.
-4. Deploy. Open `https://<app>.vercel.app/login` and sign in as admin. The first request seeds the sample site.
-5. MCP endpoint for Kaya Amber: `https://<app>.vercel.app/api/mcp`.
-6. Phone app: on the sign-in screen tap **Server** and enter `https://<app>.vercel.app`. Or build the APK with the URL built in:
-   ```bash
-   VITE_TRANA_SERVER=https://<app>.vercel.app npm run mobile:build
-   ```
-7. Change the demo passwords before you share the link (`/admin` or the `users` table).
-
-Demo accounts (sample data): admin `admin@trana.site` / `trana-admin`; foremen `foreman.b@trana.site`, `foreman.a@trana.site` / `trana-foreman`.
-
-## Local Development
+**Requirements:** Node.js 20.9 or later, npm, and a Google Gemini API key (free from [Google AI Studio](https://aistudio.google.com/apikey)).
 
 ```bash
+git clone https://github.com/JoelGeorge2006/Trana-AI.git
+cd Trana-AI
 npm install
-npm run dev          # http://localhost:3000 (or npm run dev -- -p 3001)
-npx tsc --noEmit && npm run lint
+cp .env.example .env.local      # set GEMINI_API_KEY at minimum
+npm run dev
 ```
 
-### Android Companion Build & Install (USB debugging)
+| What | Where |
+|---|---|
+| Project manager website | <http://localhost:3000> |
+| Foreman app (web version) | <http://localhost:3000/app> |
+| MCP server (for Kaya Amber) | `POST http://localhost:3000/api/mcp` |
+| Submission notes | <http://localhost:3000/about> |
+
+**Demo accounts** (sample site, created on the first request):
+
+| Role | Email | Password | Used on |
+|---|---|---|---|
+| Project manager (admin) | `admin@trana.site` | `trana-admin` | Website |
+| Foreman, Zone B | `foreman.b@trana.site` | `trana-foreman` | Phone app |
+| Foreman, Zone A | `foreman.a@trana.site` | `trana-foreman` | Phone app |
+
+> **No database is necessary for a first run.** Without Supabase keys the server uses an in-memory store. The data resets when the server restarts. Use Supabase for anything that must persist (see [Deployment](#13-deployment)).
+
+**Android app** (foreman phone, USB debugging on):
+
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
-npm run mobile:build
-adb reverse tcp:3001 tcp:3001   # or tcp:3000 when running on port 3000
-npm run mobile:install
+npm run mobile:build      # web bundle → Capacitor sync → debug APK
+npm run mobile:install    # adb reverse tcp:3000, install, launch
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Step-by-step device setup and the demo script are in [`RUN.md`](RUN.md).
+
+---
+
+## 2. Environment variables and API keys
+
+Set them in `.env.local` for local work, or in the Vercel project settings for production. Template: [`.env.example`](.env.example).
+
+| Variable | Required | Description |
+|---|:---:|---|
+| `GEMINI_API_KEY` | **Yes** | Google Gemini key. `GOOGLE_API_KEY` also works. Without a key the server uses fixed rules only, and replies say "rules-only" |
+| `SESSION_SECRET` | **Production** | Secret that signs the session tokens (32 or more random characters). `AUTH_SECRET` also works. In development a fixed dev secret is used |
+| `SUPABASE_URL` | Production | Supabase project URL (server side) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Production | Supabase service-role (secret) key, server side only. **If it is empty, the server uses the in-memory store** |
+| `NEXT_PUBLIC_SUPABASE_URL` | Optional | Supabase URL for browser Realtime |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Optional | Supabase publishable key for browser Realtime (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`) |
+| `GATEWAY_TOKENS` | With LoRa | Comma-separated `ID:secret` pairs, for example `GW-01:long-random-secret`. The LoRa bridge sends the secret as a Bearer token. Dev default: `GW-01:dev-gateway-token` |
+| `CRON_SECRET` | Production | Protects `/api/cron` (Vercel Cron sends it automatically) |
+| `KAYA_API_URL` | No | Kaya API base URL. Default `https://api.kaya.ai/v1` |
+| `KAYA_API_KEY` | No | Kaya API key. If it is empty, the Kaya pipeline runs in placeholder mode and logs what it would send |
+| `RESEND_API_KEY` | No | Send approved vendor emails through Resend. If it is empty, approved emails are marked "approved" and can be downloaded |
+| `EMAIL_FROM` | With Resend | Verified sender, for example `Trana AI <offhire@your-domain.com>` |
+| `DEMO_INBOX` | No | Send all outgoing mail to this address (sample vendors use `.example` addresses) |
+| `ADMIN_PIN` | No | Fallback PIN for older headless callers. Signed-in admins do not need it |
+| `PUBLIC_BASE_URL` | No | Public URL that the scripted Amber MCP client connects to. Default: the request origin |
+| `SHOW_DEMO_ACCOUNTS` | No | `1` shows the demo logins on the sign-in page in production |
+
+Android build variable: `VITE_TRANA_SERVER` sets the default server address in the APK (default `http://localhost:3000`). The foreman can also change it on the sign-in screen.
+
+---
+
+## 3. What Trana AI does
+
+The **website is for the project manager**. The **phone app is for the foreman**. The project manager does not need the phone app.
+
+| Situation | Trana AI behaviour |
+|---|---|
+| The foreman says **"Hey Trana"** | The app answers in the same language, in a calm voice: *"हाँ जी, बोलिए। आज साइट पर क्या अपडेट है?"* |
+| The foreman gives the update, in one or more sentences | The app waits for a 2-second pause, then sends the whole update. Gemini extracts data points for **each machine** and compares them with the signed clauses |
+| The update covers several machines or a zone | *"DG-02 aaj bhi band raha. Zone B ka kaam khatam. SL-07 teen din se idle."* becomes one record and one recommendation per machine. "Zone B finished" adds off-hire or move recommendations for the Zone B machines |
+| Trana repeats the points back | *"समझ गया। DG-02 बंद, SL-07 तीन दिन से idle, ज़ोन B का काम पूरा। कोई फ़ोटो भेजनी है?"* |
+| The foreman says "haan" | The app scans the QR sticker on the machine, then opens the camera for the hour meter or the damage. *"फ़ोटो और QR मिल गए। डेटा प्रोजेक्ट मैनेजर को भेज दिया।"* |
+| The foreman taps **Scan form** | Gemini reads a paper log sheet, delivery challan or breakdown form into data points |
+| A machine is broken or the wrong specification | The issue goes to the top of the project manager's queue. Off-hire and payment are put on hold. A vendor complaint is drafted with the photo and the contract's equipment line |
+| There is no mobile network | A short text report goes over **LoRa** to the base station at the site office. Photos wait on the phone and upload when the internet returns |
+| The project manager opens the website | Each recommendation shows the foreman's words, the extracted data points, the matched clause (quoted), the rupee impact and the confidence. One click drafts the off-hire notice or dispute |
+| Kaya's Amber agent asks a question | It calls the MCP server and gets structured JSON with citations, confidence and `needs_review` |
+
+**Languages:** Hindi, English, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali and Gujarati.
+
+**Rupee figures come from fixed rules, not from a model.** Gemini reads, extracts, compares and drafts. The engine (`src/lib/engine.ts`) does the arithmetic.
+
+---
+
+## 4. System architecture
+
+```mermaid
+flowchart LR
+    subgraph Phone["📱 Foreman app (Android APK / web)"]
+        W["Wake phrase 'Hey Trana'<br/>Android SpeechRecognizer"] --> R["Spoken update<br/>(joined until silence)"]
+        R --> F["Scan form · Take photo<br/>QR sticker (ML Kit)"]
+        TTS["Calm reply<br/>Android TTS"]
+    end
+
+    subgraph Server["☁️ Next.js server (Vercel)"]
+        ING["/api/foreman/ingest"]
+        LORA["/api/lora"]
+        G["Gemini 3.8 Flash<br/>data points ↔ signed clauses"]
+        ENG["Decision engine<br/>(fixed rupee rules)"]
+        MCP["/api/mcp<br/>MCP Streamable HTTP"]
+        CHAT["/api/chat<br/>Gemini agent + MCP tools"]
+        DB[("Supabase Postgres<br/>JSONB tables + Realtime")]
+        ING --> G --> DB
+        LORA --> G
+        DB --> ENG --> MCP
+        CHAT --> MCP
+    end
+
+    subgraph PM["🖥️ Project manager website"]
+        OV["Overview · Chat · Analytics<br/>Documents · Mail · Admin"]
+    end
+
+    subgraph Offline["📡 No-network path"]
+        SND["LoRa sender<br/>(BLE serial)"]
+        RCV["LoRa receiver<br/>(USB serial)"]
+        BR["scripts/lora-bridge.mjs<br/>on the PM laptop"]
+    end
+
+    R -- "HTTPS" --> ING
+    F -- "HTTPS (photo)" --> ING
+    ING -- "reply in the foreman's language" --> TTS
+    R -- "BLE" --> SND
+    SND -- "LoRa radio" --> RCV
+    RCV --> BR -- "HTTPS" --> LORA
+    DB <--> OV
+    AMBER["🤖 Kaya Amber agent"] -- "JSON-RPC" --> MCP
+    ENG -. "Kaya API pipeline" .-> KAYA["Kaya API"]
+```
+
+### Report lifecycle (online path)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant F as Foreman
+    participant A as Phone app
+    participant S as Trana server
+    participant G as Gemini
+    participant P as PM website
+    F->>A: "Hey Trana"
+    A->>F: "हाँ जी, बोलिए। आज साइट पर क्या अपडेट है?"
+    F->>A: "DG-02 aaj bhi band raha. Zone B ka kaam khatam. SL-07 teen din se idle."
+    A->>S: POST /api/foreman/ingest (text, lang, client_id)
+    S->>G: transcript + fleet + signed clauses
+    G-->>S: machine_updates[], cited clauses, reply in Hindi
+    S->>S: one voice log + recommendation per machine, issues, complaint drafts
+    S-->>P: Realtime: recommendations, action queue, mail drafts
+    S-->>A: "समझ गया। DG-02 बंद, … कोई फ़ोटो भेजनी है?"
+    F->>A: "Haan" (scans QR, takes photo)
+    A->>S: POST /api/foreman/ingest (photo, qr_machine_id, related_client_id)
+    S-->>A: saved
+    A->>F: "फ़ोटो और QR मिल गए। डेटा प्रोजेक्ट मैनेजर को भेज दिया।"
 ```
 
 ---
 
-## Project Layout
+## 5. Technology stack
+
+| Layer | Technologies |
+|---|---|
+| **Website and API** (`src/app`) | Next.js 16.5 (App Router, Route Handlers, Cache Components, `proxy.ts` session guard, `after()` background work), React 19.3, TypeScript 5 |
+| **UI** | Tailwind CSS 4.3, shadcn and Radix UI primitives, Lucide icons, Recharts, `react-force-graph-2d` relationship graph, Three.js with `@react-three/fiber` and `drei` (3D machine view), Plus Jakarta Sans |
+| **AI** | Google GenAI SDK (`@google/genai` 3.7): JSON-schema output, function calling (chat agent), multimodal input (text, audio, images, PDF) |
+| **Agent protocol** | Model Context Protocol (`@modelcontextprotocol/sdk` 1.32), stateless Streamable HTTP, protocol version `2025-06-18` |
+| **Database** | Supabase Postgres (24 JSONB document tables, Row Level Security, Realtime publication) through `@supabase/supabase-js` 2.120. In-memory fallback for development |
+| **Auth** | App-managed accounts: scrypt password hashes, HMAC-SHA256 signed session tokens in an `HttpOnly` cookie (website) or a Bearer header (phone) |
+| **Foreman app** (`mobile/`, `android/`) | Capacitor 8 (Android), Vite 8 bundle of the shared React screens. Plugins: `@capacitor-community/speech-recognition`, `@capacitor-community/text-to-speech`, `@capacitor/camera`, `@capacitor-mlkit/barcode-scanning`, `@capacitor-community/bluetooth-le`. JDK 21, Android SDK 36 |
+| **LoRa bridge** (`scripts/`) | Node.js script with no npm dependencies (`stty` + file streams) |
+| **Validation** | Zod 4 and Gemini `responseJsonSchema` |
+| **Hosting** | Vercel (Functions + daily Cron) and Supabase |
+
+---
+
+## 6. AI models
+
+| Where | Task | Model |
+|---|---|---|
+| Server | Compare foreman data points with signed clauses, split multi-machine reports, write the reply in the foreman's language (`foreman_clause_compare`) | **gemini-3.8-flash** |
+| Server | Read scanned paper forms and machine photos (same call, image input) | **gemini-3.8-flash** |
+| Server | Split uploaded documents into clauses, extract contract, invoice and schedule terms | **gemini-3.8-flash** |
+| Server | Chat agent with MCP tools (`/chat`), vendor email drafts | **gemini-3.8-flash** |
+| Server | Audio transcription, translation, intent parsing, hour-meter photo reading; fallback when 3.8 Flash is busy (503 / 429) | **gemini-3.5-flash-lite** |
+| Phone | Wake phrase and speech-to-text | Android `SpeechRecognizer` (Google), on the device |
+| Phone | Spoken replies (rate 0.88, slightly lower pitch) | Android `TextToSpeech` |
+| Phone | QR sticker reading | Google ML Kit code scanner |
+| Server | Rupee figures, idle time, notice deadlines, hire periods, invoice checks | **No model.** Fixed rules in `src/lib/engine.ts` |
+
+Every Gemini call is logged to the `llm_calls` table with the model, token counts, time and an estimated cost. The **Admin → AI models, cost and speed** panel shows them.
+
+---
+
+## 7. External services
+
+| Service | Purpose | Without it |
+|---|---|---|
+| Google Gemini API | Reading, comparing, drafting, chat | Rules-only answers; foreman reports are stored with a rule-based type and reply |
+| Supabase | Persistent database and browser Realtime | In-memory store (data resets on restart) |
+| Kaya API | Receives verified recommendations | Placeholder mode: payloads are logged, not sent |
+| Resend | Sends approved vendor emails | Emails are marked "approved" and can be downloaded |
+| Vercel Cron | Daily retry of agent runs left pending | Use **Admin → Resume pending agent runs** |
+
+> **Gemini free tier:** Google may use prompts and responses sent on the free tier to improve its products. Use a paid key for real contracts and site data.
+
+---
+
+## 8. Components in detail
+
+<details open>
+<summary><b>🖥️ Project manager website (<code>src/app</code>, <code>src/components/trana</code>)</b></summary>
+
+| Page | What it shows |
+|---|---|
+| `/login` | Sign-in for the project manager. Foremen are sent to the phone app |
+| `/` Overview | Live fleet (3D machine model and relationship graph), rupee counters (rent per day, lost on idle, saved and verified, can still save), Recommendations with **Proceed** buttons, fleet by zone |
+| `/chat` | Gemini assistant that calls the MCP tools, the latest model recommendations, and the Kaya MCP console with the 4-stage pipeline: voice and form input → extracted data points → signed clauses matched → recommendation |
+| `/analytics` | Saved so far / Can still save, relationship graph (zone → machine → foreman → voice logs), live voice and photo log with transcript, English translation, scanned-form fields, photo, and a "Via LoRa" badge |
+| `/documents` | Upload contracts, specifications and invoices (PDF or text). Gemini splits them into searchable clauses and key terms (notice period, rate, hour cap, delivery charge) |
+| `/mail` | Vendor off-hire notices, invoice disputes and complaints, drafted from evidence. Approve and send, or discard |
+| `/admin` | Site clock shift (demo), LoRa base station status and bridge command, machine QR stickers, AI cost and MCP logs, sample site reset |
+| `/about` | Submission facts and how each challenge rule is met |
+
+</details>
+
+<details open>
+<summary><b>📱 Foreman app (<code>src/components/companion</code>, <code>mobile/</code>, <code>android/</code>)</b></summary>
+
+- **One code base** for the Android APK and the web version at `/app`. Only the platform layer differs: `src/components/companion/platform.ts` (web) and `mobile/src/platform.native.ts` (Android), swapped by a Vite alias.
+- **Sign-in** with email and password. The token is stored on the phone and sent as a Bearer header.
+- **Always listening for "Hey Trana"** while the app is open. The wake phrase is matched in nine scripts. The reply language follows the script that the recogniser wrote, and Gemini replies in the language of the update.
+- **Joined sentences:** Android ends recognition at each pause. The app joins the parts and sends after 2.2 s of silence.
+- **Follow-up:** if the reply asks for a photo, the app waits 25 s for yes or no, and shows **Scan QR + photo** and **No photo** buttons.
+- **Scan form** and **Take photo:** the image is resized to 1600 px JPEG before upload.
+- **Offline outbox:** reports that cannot be sent are kept and retried every 30 s and when the network returns. Each report has a `client_id`, so the server never saves it twice.
+- **LoRa:** with no internet and a connected LoRa sender, a text report goes over Bluetooth LE to the sender.
+- **Removed on purpose:** project-manager mode, notifications and on-site machine tags. The phone is for the foreman only.
+
+</details>
+
+<details>
+<summary><b>⚙️ Foreman pipeline (<code>src/lib/foreman.ts</code>, <code>src/lib/llm.ts</code>)</b></summary>
+
+1. Find the machines named in the text, the QR scan or the form fields.
+2. Rank the signed clauses: clauses of those machines first.
+3. Gemini returns the transcript, English translation, `machine_updates[]` (one per machine), cited clauses, the recommendation and action per machine, and `reply_local` in the foreman's language.
+4. For each machine: update its working state, store a voice log, store a recommendation, and send it to the Kaya pipeline.
+5. For a breakdown, damage or wrong specification: open an issue, hold payment, and draft a vendor complaint (with the photo).
+6. Log one `foreman_clause_compare` entry to the MCP console.
+
+Without Gemini, a rule-based type (`stopped`, `spec mismatch`, `off-hire`) and a template reply are used.
+
+</details>
+
+<details>
+<summary><b>📊 Decision engine (<code>src/lib/engine.ts</code>)</b></summary>
+
+- Builds the action queue: open issues first, then off-hire, move-instead-of-rent, invoice disputes and items that need a person.
+- Computes rupee ranges from the contract terms: monthly rate, notice days, hire period, running-hour cap, delivery and pickup charges.
+- Audits invoice lines against recorded exits, hour-meter photos and hour caps.
+- Confidence below 0.80 sets `needs_review`, and the item goes to a person.
+
+</details>
+
+---
+
+## 9. LoRa link
+
+The LoRa link lets a foreman report from a site with no mobile network. Full guide with wiring, settings and reference firmware: **[`docs/LORA.md`](docs/LORA.md)**.
+
+```mermaid
+flowchart LR
+    P["📱 Foreman phone<br/>Trana app"] -- "Bluetooth LE<br/>Nordic UART or HM-10" --> S["LoRa sender"]
+    S -- "LoRa radio<br/>one line ≤ 200 bytes" --> R["LoRa receiver"]
+    R -- "USB serial 115200" --> L["PM laptop<br/>scripts/lora-bridge.mjs"]
+    L -- "HTTPS + Bearer token" --> A["/api/lora"]
+    L -. "ACK|client_id" .-> R
+    R -. "ACK by LoRa" .-> S
+    S -. "BLE notify" .-> P
+```
+
+| Part | What it must do |
+|---|---|
+| LoRa sender | Expose a BLE serial service (Nordic UART `6e400001-…` or HM-10 `ffe0`/`ffe1`). Join bytes until `\n`, then transmit the line. Optionally pass `ACK|…` lines back to the phone |
+| LoRa receiver | Print each packet as one line on USB serial at 115200 baud. `RSSI:` and `SNR:` on the same line are stored. Optionally transmit `ACK|…` lines it reads from serial |
+| PM laptop | `TRANA_SERVER=https://<app> GATEWAY_TOKEN=<secret> node scripts/lora-bridge.mjs /dev/cu.usbserial-0001` |
+
+- Only text goes by radio. Photos and scanned forms wait on the phone.
+- If the office internet is down, the bridge keeps lines in `scripts/lora-queue.jsonl` and retries every 15 s.
+- The reference firmware in `docs/LORA.md` uses 866 MHz (licence-free in India), spreading factor 9 and sync word `0x54`. Use the same settings on both boards.
+
+---
+
+## 10. LoRa line protocol
+
+One report is one line of UTF-8 text, at most **200 bytes**:
+
+```
+TR1|<client_id>|<foreman_id>|<lang>|<machine_id or ->|<kind>|<text>
+TR1|k3x9a|u-fm-b|hi-IN|SL-07|S|SL-07 kal se band hai
+```
+
+| Field | Example | Notes |
+|---|---|---|
+| Prefix | `TR1` | Protocol version 1. Text before `TR1|` on the line is ignored |
+| `client_id` | `k3x9a` | Made by the phone. The server drops duplicates (LoRa and internet) |
+| `foreman_id` | `u-fm-b` | User ID of the signed-in foreman. Unknown IDs are rejected |
+| `lang` | `hi-IN` | BCP-47 language of the text |
+| `machine_id` | `SL-07` or `-` | Found by the phone in the spoken text |
+| `kind` | `S` | `N` note · `S` stopped working · `M` wrong specification · `D` damage · `O` ready to off-hire · `H` hour-meter reading |
+| `text` | `SL-07 kal se band hai` | Cut to fit 200 bytes; `|` and new lines are replaced by spaces |
+
+Parser: [`src/lib/lora.ts`](src/lib/lora.ts). The server runs the same Gemini pipeline on LoRa reports as on app reports, with `channel: "lora"`.
+
+---
+
+## 11. MCP server for Kaya Amber
+
+`POST /api/mcp` · stateless Streamable HTTP · JSON-RPC 2.0 · protocol `2025-06-18`.
+
+Every tool returns `{ data, confidence, needs_review, citations, generated_at, site_time }`.
+
+| Tool | Purpose |
+|---|---|
+| `get_foreman_recommendations` | Foreman inputs, extracted data points, matched signed clauses and the recommendation for each |
+| `get_actions` | Ranked queue: off-hire, move, invoice dispute and review items with ₹ savings ranges |
+| `get_machine` | One machine: status, zone, foreman logs, recommendations and cited contract terms |
+| `audit_invoice` | Line-by-line invoice check against exits, hour-meter photos and hour caps, with a dispute draft |
+| `find_idle_equipment` | Is an idle machine of the same type free elsewhere on site, before a new rental is raised? |
+| `search_clauses` | Keyword and synonym search across uploaded contracts and specifications, with citations |
+
+```bash
+curl -s -X POST https://<app>/api/mcp \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+`POST /api/amber` runs a scripted Amber client (a real MCP client from the official SDK) against this server. The calls appear in the MCP console on `/chat`.
+
+---
+
+## 12. HTTP API reference
+
+**Auth column:** *Session* = signed-in user (cookie or Bearer). *Admin* = signed-in project manager. *Gateway* = `GATEWAY_TOKENS` secret. *PIN* = admin session or `ADMIN_PIN`.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | – | Email + password → session cookie and token |
+| `POST` | `/api/auth/logout` | – | Clear the session cookie |
+| `GET` | `/api/auth/me` | Session | Current user |
+| `POST` | `/api/foreman/ingest` | Session | Foreman report: `text`, `lang`, `client_id`, optional `image_b64` + `image_kind` (`form_scan` or `photo`), `qr_machine_id`, `related_client_id`, `form` |
+| `POST` | `/api/lora` | Gateway | One LoRa line or an array: `{ line, rssi?, snr? }` |
+| `GET` | `/api/state` | – | Snapshot for the website: machines, actions, audits, recommendations, logs |
+| `POST` | `/api/chat` | Admin | Gemini agent with MCP tools: `{ messages: [{ role, text }] }` |
+| `POST` | `/api/mcp` | – | MCP server (see section 11) |
+| `POST` | `/api/amber` | – | Run the scripted Amber MCP client |
+| `GET` · `POST` | `/api/kaya` | – | Status of, or sync to, the Kaya API pipeline |
+| `POST` | `/api/recommendations/act` | Session | Proceed with a recommendation (draft notice, hold, move request) |
+| `GET` · `POST` · `DELETE` | `/api/documents` | Session / Admin | List and search clauses; upload (admin); delete (admin) |
+| `POST` | `/api/documents/analyze` | Admin | Feed a document's clauses and foreman logs to Gemini |
+| `GET` · `POST` | `/api/issues` | Session | List or create foreman issues |
+| `POST` | `/api/issues/{id}` | Admin | Resolve an issue |
+| `GET` · `POST` | `/api/voice-logs` | Session | List logs, or upload audio for transcription |
+| `GET` | `/api/voice-logs/{id}` | Session | One log |
+| `GET` | `/api/blobs/{id}` | Session | Stored audio or photo |
+| `GET` · `POST` | `/api/emails/{id}` | PIN | Read, edit, approve or discard a draft |
+| `POST` | `/api/decisions` | PIN | Off-hire, dispute, approve, dismiss, credit |
+| `POST` | `/api/admin` | PIN | Clock shift, reset, resume runs |
+| `GET` | `/api/cron` | `CRON_SECRET` | Resume pending agent runs (Vercel Cron, daily 03:00 UTC) |
+
+---
+
+## 13. Deployment
+
+| Target | Summary |
+|---|---|
+| **Vercel + Supabase** (recommended) | Vercel runs the website, API and MCP server. Supabase stores the data |
+| **Any Node host** | `npm run build && npm start` with the same environment variables |
+
+### Vercel + Supabase, step by step
+
+1. **Supabase:** create a project. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql) once. It creates the 24 tables, Row Level Security policies and the Realtime publication.
+2. Copy the **service role (secret) key** from **Project Settings → API**.
+3. **Vercel:** **Add New → Project** → import this repository (branch `main`). Framework: Next.js. No build changes.
+4. Add the environment variables: `GEMINI_API_KEY`, `SESSION_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GATEWAY_TOKENS`, `CRON_SECRET`.
+5. **Deploy.** Open `https://<app>.vercel.app/login`. The first request seeds the sample site into Supabase.
+6. **Change the demo passwords** before you share the link.
+7. **Phone app:** on the sign-in screen tap **Server** and enter `https://<app>.vercel.app`, or build the APK with it:
+
+   ```bash
+   VITE_TRANA_SERVER=https://<app>.vercel.app npm run mobile:build
+   ```
+
+8. **Kaya Amber:** give Kaya the MCP endpoint `https://<app>.vercel.app/api/mcp`.
+9. **LoRa base station:** run the bridge on the PM laptop with `TRANA_SERVER=https://<app>.vercel.app`.
+10. **QR stickers:** print them from **Admin → QR stickers for the machines** after deploying, so they hold the live address.
+
+> **3D model:** `public/models/scissor-lift.glb` is not in the repository (Sketchfab Standard licence). Without it, the scissor-lift 3D view is skipped and the rest of the page works. The generator model (CC BY 4.0) is included.
+
+> **Uploads on Vercel:** request bodies are limited to about 4.5 MB. The phone resizes photos to 1600 px JPEG, and the server rejects images over about 3 MB.
+
+---
+
+## 14. Security and privacy
+
+- **Passwords** are hashed with scrypt and a random salt, and checked in constant time.
+- **Sessions** are HMAC-SHA256 signed tokens, valid for 14 days. The website uses an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production). The phone sends the token as a Bearer header. In production the server refuses to sign sessions without `SESSION_SECRET`.
+- **Website pages** are protected by `src/proxy.ts`: only a valid admin session reaches them; others go to `/login`.
+- **Foreman reports** need a signed-in user. A foreman's identity and zone come from the token, not from the request body.
+- **LoRa reports** need a gateway secret, and the foreman ID in the line must exist.
+- **Photos and audio** are served only to signed-in users.
+- **Supabase:** Row Level Security is on for all tables. The server writes with the service-role key. The browser key can read only the tables needed for Realtime; `users` and `blobs` are server-only.
+- **Secrets:** `.env*` files and the LoRa queue file are in `.gitignore`.
+- **Open endpoints (by design, review before production):** `/api/mcp`, `/api/amber`, `/api/kaya` and `/api/state` need no sign-in, so that Kaya can call them and the demo works. Put them behind a token or IP allow-list for real sites.
+- **Gemini free tier:** see the note in [External services](#7-external-services).
+
+---
+
+## 15. Testing and verification
+
+There is no automated test suite yet. These checks were run on the final build.
+
+| Check | Command | Result |
+|---|---|---|
+| Type check | `npx tsc --noEmit` | Pass |
+| Lint | `npm run lint` | Pass (0 errors) |
+| Production build | `npx next build` | Pass |
+| Login, page guard, MCP, chat | Production server (`npm start`) with `curl` | Login 200; `/` redirects to `/login` without a session; MCP lists 6 tools; chat answers with clause citations |
+| Multi-machine Hindi report | `POST /api/foreman/ingest` with the demo sentence | 6 recommendations (DG-02, SL-07 and the Zone B machines), each citing a hire-agreement clause; Hindi reply that asks for a photo |
+| Form scan | `POST /api/foreman/ingest` with a log-sheet image | Date, machine, hour meter, status and remarks extracted |
+| LoRa | `echo "TR1|…" \| node scripts/lora-bridge.mjs -` | Saved, recommendation returned; missing token → 401 |
+| Conversation flow | Web app with a scripted recogniser (Playwright) | Wake → Hindi prompt → 3 joined sentences → recap + photo question → "haan" → photo → confirmation |
+| Android APK | Installed on a phone over USB | Sign-in, camera and photo upload work; the spoken wake phrase needs a person speaking to the phone |
+
+Quick API checks against any running server:
+
+```bash
+# MCP tools
+curl -s -X POST http://localhost:3000/api/mcp -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+
+# Foreman report (demo account)
+TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login -H 'content-type: application/json' \
+  -d '{"email":"foreman.b@trana.site","password":"trana-foreman"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+curl -s -X POST http://localhost:3000/api/foreman/ingest -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"text":"SL-07 teen din se idle hai","lang":"hi-IN"}'
+```
+
+---
+
+## 16. Repository map
 
 ```text
-src/
-├── app/
-│   ├── page.tsx                  Overview dashboard
-│   ├── login/page.tsx            Admin / foreman sign-in
-│   ├── chat/page.tsx             Gemini chat + recommendations + horizontal Kaya MCP console
-│   ├── analytics/page.tsx        Money saved tabs + relationship graph + real-time voice panel
-│   ├── mail/page.tsx             Vendor off-hire / dispute / complaint drafts & sent log
-│   ├── documents/page.tsx        Drag-and-drop upload, search, clause extraction & Gemini feed
-│   ├── admin/page.tsx            Admin operations, LoRa base station & observability logs
-│   ├── app/page.tsx              Web companion view
-│   └── api/                      REST, Auth, MCP, Amber, Kaya, Foreman & Document APIs
-├── components/
-│   ├── trana/                    Web dashboard & tab components
-│   ├── companion/                Shared React voice companion screens
-│   └── ui/                       shadcn / Radix primitives
-├── lib/
-│   ├── engine.ts                 Deterministic financial & fleet decision engine
-│   ├── llm.ts                    Gemini 3.8 Flash / 3.5 Flash Lite extraction, compare & chat agent
-│   ├── foreman.ts & foremen.ts   Voice, form-scan & photo processing + foreman roster
-│   ├── lora.ts                   LoRa line format (TR1|…) parser
-│   ├── documents.ts & clauses.ts Document clause extraction, search & Gemini recommendation feeding
-│   ├── kaya.ts                   Kaya API pipeline client (placeholder + live mode)
-│   ├── mcp.ts                    MCP Streamable HTTP tool server
-│   ├── store.ts & seed.ts        Supabase JSONB store + MemoryStore fallback + initial seed
-│   └── session.ts & auth.ts      HMAC cookie auth & session guards
-mobile/ & android/                Capacitor 8 Vite bundle & Android Gradle project
-scripts/lora-bridge.mjs           PM laptop: LoRa receiver (USB serial) → /api/lora
-docs/LORA.md                      LoRa wiring, line format and reference firmware
-supabase/schema.sql               24-table Postgres schema, RLS & Realtime setup
+Trana-AI/
+├── src/
+│   ├── app/                      # Next.js pages and API routes
+│   │   ├── page.tsx              # Overview
+│   │   ├── chat/ analytics/ documents/ mail/ admin/ about/ login/
+│   │   ├── app/                  # foreman app (web version)
+│   │   └── api/                  # auth, foreman, lora, mcp, chat, documents, issues, …
+│   ├── components/
+│   │   ├── trana/                # project manager website
+│   │   ├── companion/            # foreman app screens + web platform layer
+│   │   └── ui/                   # shadcn / Radix primitives
+│   ├── lib/
+│   │   ├── foreman.ts            # foreman report pipeline (multi-machine)
+│   │   ├── llm.ts                # Gemini calls, schemas, chat agent
+│   │   ├── engine.ts             # decision engine and rupee rules
+│   │   ├── mcp.ts                # MCP tools
+│   │   ├── lora.ts               # LoRa line parser
+│   │   ├── documents.ts clauses.ts
+│   │   ├── store.ts seed.ts      # Supabase / memory store, sample site
+│   │   ├── session.ts password.ts auth.ts
+│   │   └── kaya.ts               # Kaya API pipeline
+│   └── proxy.ts                  # page guard (session)
+├── mobile/                       # Vite entry + native platform layer for the APK
+├── android/                      # Capacitor Android project
+├── scripts/lora-bridge.mjs       # PM laptop: LoRa receiver → /api/lora
+├── docs/LORA.md                  # LoRa wiring, protocol and reference firmware
+├── supabase/schema.sql           # 24 tables, RLS, Realtime
+├── public/                       # logo, icons, 3D model, service worker
+├── .env.example                  # all environment variables
+├── vercel.json                   # daily cron
+└── RUN.md                        # device setup and demo script
 ```
+
+---
+
+## 17. Challenge rules: how Trana AI meets them
+
+| Rule | How |
+|---|---|
+| Structured output | Every MCP answer is JSON with `data`, `confidence`, `needs_review` and `citations` |
+| Callable by another agent | MCP server at `/api/mcp` with six tools. A scripted Amber client (`/api/amber`) proves it end to end |
+| Shows its sources | Each recommendation quotes the signed clause (document, clause number, page) and links the foreman's words, form or photo |
+| Confidence and handoff | Every item has a 0–1 score. Below 0.80, `needs_review` is true and a person decides |
+| Never makes things up | Rupee figures come from fixed rules. Sample vendors and the sample site are labelled "sample". Live data comes only from signed-in foremen, by app or LoRa |
+| Easy to run | `npm install`, set `GEMINI_API_KEY`, `npm run dev` |
+| Names the AI models | gemini-3.8-flash and gemini-3.5-flash-lite (section 6). Admin shows the cost and time of each call |
+
+Submission facts (track, division, demo video, pitch deck, team) are on the `/about` page.
+
+---
+
+## 18. License
+
+No license file has been added yet. Until one is added, all rights are reserved by the authors. Third-party assets keep their own licences: the generator 3D model is CC BY 4.0 (YoeriBervoets, Sketchfab).
