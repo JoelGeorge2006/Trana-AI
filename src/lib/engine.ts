@@ -16,7 +16,7 @@ const LIVE_FRESH_MS = 3 * 60_000;
 const LIVE_STALE_MS = 15 * 60_000;
 const HORIZON_DAYS = 60;
 
-export type World = { [K in keyof Tables]: Tables[K][] };
+export type World = { [K in Exclude<keyof Tables, "users" | "blobs">]: Tables[K][] };
 
 export async function loadWorld(s: Store): Promise<World> {
   const [sites, zones, vendors, machines, contracts, schedule, invoices, usage_daily, tag_state, events, photos, actions, emails] =
@@ -25,13 +25,14 @@ export async function loadWorld(s: Store): Promise<World> {
       s.all("invoices"), s.all("usage_daily"), s.all("tag_state"), s.all("events"), s.all("photos"), s.all("actions"),
       s.all("emails"),
     ]);
-  const [packets, llm_calls, mcp_calls, agent_runs] = await Promise.all([
+  const [packets, llm_calls, mcp_calls, agent_runs, issues, voice_logs, documents, clauses] = await Promise.all([
     s.all("packets", { latest: 40 }), s.all("llm_calls", { latest: 200 }), s.all("mcp_calls", { latest: 60 }),
-    s.all("agent_runs", { latest: 30 }),
+    s.all("agent_runs", { latest: 30 }), s.all("issues"), s.all("voice_logs", { latest: 500 }), s.all("documents"), s.all("clauses"),
   ]);
   return {
     sites, zones, vendors, machines, contracts, schedule, invoices, usage_daily, tag_state, events,
     photos: photos.map((p) => ({ ...p, data_url: "" })), actions, emails, packets, llm_calls, mcp_calls, agent_runs,
+    issues, voice_logs, documents, clauses,
   };
 }
 
@@ -39,7 +40,7 @@ export interface Range { low: number; high: number }
 
 export interface Decision {
   key: string;
-  type: "offhire" | "move" | "keep" | "dispute" | "review";
+  type: "issue" | "offhire" | "move" | "keep" | "dispute" | "review";
   machine_id?: string;
   invoice_id?: string;
   source: MachineSource;
@@ -55,7 +56,7 @@ export interface Decision {
 }
 
 export interface AuditFinding {
-  kind: "days" | "hours" | "meter" | "unmatched";
+  kind: "days" | "hours" | "meter" | "unmatched" | "hold";
   text: string;
   amount: number;
   confidence: number;
@@ -105,6 +106,7 @@ export interface MachineView extends Machine {
   hours_today: number;
   overbilled: boolean;
   decision: Decision | null;
+  open_issue: Tables["issues"] | null;
   contract_conf: number;
 }
 
@@ -139,6 +141,10 @@ export interface Snapshot {
   llm: { calls: Tables["llm_calls"][]; total_usd: number; by_model: Record<string, { n: number; usd: number; avg_ms: number }> };
   agent_runs: Tables["agent_runs"][];
   llm_configured: boolean;
+  issues: Tables["issues"][];
+  voice_logs: Tables["voice_logs"][];
+  documents: Tables["documents"][];
+  clauses: Tables["clauses"][];
 }
 
 // -------------------------------------------------------------- helpers
@@ -256,7 +262,7 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
       break_even_days: dayRate ? round1(rehire / dayRate) : 0,
       next_cycle_start: new Date(ncs).toISOString(), notice_deadline: new Date(ncs - T.notice * DAY).toISOString(),
       next_need: null, burn_forecast: null, daily, hours_today: daily[daily.length - 1].hours, overbilled: false,
-      decision: null, contract_conf: T.conf,
+      decision: null, contract_conf: T.conf, open_issue: w.issues.find((i) => i.machine_id === m.id && i.status === "open") ?? null,
     };
   });
   const V = (id: string) => views.find((v) => v.id === id);
@@ -283,12 +289,28 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     return full;
   };
 
+  // ---- pass 3a: foreman issue reports come first and put the machine on hold
+  const KIND_LABEL: Record<string, string> = { wrong_spec: "wrong specification", damage: "damage", not_working: "not working", other: "issue" };
+  for (const i of w.issues.filter((x) => x.status === "open")) {
+    const v = V(i.machine_id);
+    pushDecision({
+      key: `issue:${i.id}`, type: "issue", machine_id: i.machine_id, source: v?.source ?? "simulated",
+      title: `${i.machine_id}: ${KIND_LABEL[i.kind]} reported by ${i.reported_by_name}`,
+      summary: `${i.note || "Reported by voice."} Off-hire suggestions and invoice payment for ${i.machine_id} are on hold until the site office resolves this.`,
+      savings: null, confidence: 0.95, needs_review: false, urgency_days: -1,
+      citations: [{ kind: "event", doc_id: i.id, locator: `foreman report ${fmtDateTime(i.created_at)}`, quote: i.note }],
+      facts: { issue_id: i.id, kind: i.kind, voice_log_id: i.voice_log_id, photo_blob_id: i.photo_blob_id, complaint_email_id: i.complaint_email_id },
+    });
+    if (v) v.decision = decisions[decisions.length - 1];
+  }
+
   // ---- pass 3: per-machine decisions
   for (const v of views) {
     const m = w.machines.find((x) => x.id === v.id)!;
     const c = contractOf(m);
     const T = terms(c);
     if (v.status === "offhired" || v.status === "working") continue;
+    if (v.open_issue) continue; // on hold while a foreman issue is open
     const sensorConf = v.status === "no_signal" ? 0.3 : m.source === "simulated" ? 0.92 : v.live?.stale ? 0.6 : 0.97;
     const sensorCite: Citation =
       m.source === "simulated"
@@ -448,6 +470,8 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
           });
         }
       }
+      const held = w.issues.find((i) => i.machine_id === m.id && i.status === "open");
+      if (held) findings.push({ kind: "hold", text: `Payment on hold: ${held.reported_by_name} reported ${KIND_LABEL[held.kind]} on ${fmtDate(held.created_at)}.`, amount: 0, confidence: 0.95, citations: [invCite, { kind: "event", doc_id: held.id, locator: "foreman report", quote: held.note }] });
       return base;
     });
     // A meter finding and an hours finding describe the same overcharge; count the larger once.
@@ -529,8 +553,8 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     b.usd += c.cost_usd;
   }
 
-  const order: Record<Decision["type"], number> = { offhire: 0, dispute: 1, move: 2, review: 3, keep: 4 };
-  decisions.sort((a, b) => (a.needs_review === b.needs_review ? 0 : a.needs_review ? 1 : -1) || (b.savings?.high ?? 0) / Math.max(0.5, b.urgency_days + 1) - (a.savings?.high ?? 0) / Math.max(0.5, a.urgency_days + 1) || order[a.type] - order[b.type]);
+  const order: Record<Decision["type"], number> = { issue: -1, offhire: 0, dispute: 1, move: 2, review: 3, keep: 4 };
+  decisions.sort((a, b) => (a.type === "issue" ? -1 : 0) - (b.type === "issue" ? -1 : 0) || (a.needs_review === b.needs_review ? 0 : a.needs_review ? 1 : -1) || (b.savings?.high ?? 0) / Math.max(0.5, b.urgency_days + 1) - (a.savings?.high ?? 0) / Math.max(0.5, a.urgency_days + 1) || order[a.type] - order[b.type]);
 
   return {
     generated_at: new Date(realNow).toISOString(), real_now: realNow, site_now: now, time_offset_ms: offset,
@@ -542,5 +566,8 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     mcp_calls: [...w.mcp_calls].reverse(),
     llm: { calls: [...w.llm_calls].reverse().slice(0, 30), total_usd: w.llm_calls.reduce((s, c) => s + c.cost_usd, 0), by_model },
     agent_runs: [...w.agent_runs].reverse(), llm_configured: !!opts.llmConfigured,
+    issues: [...w.issues].sort((a, b) => ms(b.created_at) - ms(a.created_at)),
+    voice_logs: [...w.voice_logs].sort((a, b) => ms(b.created_at) - ms(a.created_at)),
+    documents: w.documents, clauses: w.clauses,
   };
 }

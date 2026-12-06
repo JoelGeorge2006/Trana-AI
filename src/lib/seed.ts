@@ -5,9 +5,10 @@
  * Live tags (SL-07, DG-02) get their usage ONLY from real packets via /api/ingest.
  */
 import type {
-  Contract, ContractField, Invoice, InvoiceLine, Machine, MachineType, ScheduleActivity, Site, Tables, Vendor, Zone,
+  Contract, ContractField, DocClause, DocRecord, Invoice, InvoiceLine, User, Machine, MachineType, ScheduleActivity, Site, Tables, Vendor, Zone,
 } from "./types";
 import { simHoursBetween } from "./sim";
+import { hashPassword } from "./password";
 import { addDays, DAY, fmtDate, iso, istMidnight, ms } from "./util";
 
 const C_LAT = 19.0662;
@@ -263,8 +264,33 @@ export function buildSeed(anchorMs = Date.now()): { [K in keyof Tables]?: Tables
       { id: `ev-left-${m.id}`, machine_id: m.id, kind: "left_site" as const, at: m.sim!.left_site_at!, data: { note: "Sample GPS exit (simulated)" } },
     ]);
 
+  // Demo accounts (change or remove for a real site).
+  const now = iso(anchorMs);
+  const users: User[] = [
+    { id: "u-admin", email: "admin@trana.site", name: "Site Office (PM)", role: "admin", password_hash: hashPassword("trana-admin"), created_at: now },
+    { id: "u-fm-b", email: "foreman.b@trana.site", name: "Foreman FM-01", role: "foreman", zone_id: "zone-b", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: "u-fm-a", email: "foreman.a@trana.site", name: "Foreman FM-02", role: "foreman", zone_id: "zone-a", password_hash: hashPassword("trana-foreman"), created_at: now },
+  ];
+
+  // Sample contracts are also documents, split into their numbered clauses.
+  const documents: DocRecord[] = [];
+  const clauses: DocClause[] = [];
+  for (const c of contracts) {
+    documents.push({ id: `doc-${c.id}`, title: c.title, kind: "contract", file_name: `${c.id}.txt`, uploaded_by: "seed", status: "ready", clause_count: 0, model: "seed", is_sample: true, machine_id: c.machine_id, created_at: now });
+    let heading = "";
+    for (const line of c.doc_text.split("\n")) {
+      const h = /^(\d+)\.\s+([A-Z][A-Z\s-]+)$/.exec(line.trim());
+      if (h) { heading = h[2].trim(); continue; }
+      const m = /^(\d+\.\d+)\s+(.*)$/.exec(line.trim());
+      if (!m) continue;
+      const topic = /rate|pay/i.test(heading) ? "rates" : /minimum/i.test(heading) ? "minimum_hire" : /off-hire/i.test(heading) ? "notice" : /transport/i.test(heading) ? "transport" : /hours/i.test(heading) ? "running_hours" : "other";
+      clauses.push({ id: `cl-${c.id}-${m[1]}`, doc_id: `doc-${c.id}`, doc_title: c.title, number: m[1], heading, text: line.trim(), page: 1, topic, machine_id: c.machine_id });
+    }
+    documents[documents.length - 1].clause_count = clauses.filter((x) => x.doc_id === `doc-${c.id}`).length;
+  }
+
   return {
-    sites: [site], zones: geo.zones, vendors: VENDORS, machines, contracts, schedule, invoices, events,
+    sites: [site], zones: geo.zones, vendors: VENDORS, machines, contracts, schedule, invoices, events, users, documents, clauses,
   };
 }
 

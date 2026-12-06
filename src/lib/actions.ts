@@ -245,7 +245,7 @@ export async function executeRun(id: string) {
       case "draft_email": {
         const e = await store.get("emails", String(inp.email_id));
         if (!e || e.status !== "draft") { step("email no longer a draft — skipped"); break; }
-        const d = await draftEmail(inp.kind as "offhire" | "dispute", inp.facts as Record<string, unknown>);
+        const d = await draftEmail(inp.kind as "offhire" | "dispute" | "complaint", inp.facts as Record<string, unknown>);
         await store.update("emails", e.id, { subject: d.subject, body: d.body, drafted_by: d.model });
         step(`drafted by ${d.model}`);
         result = { model: d.model };

@@ -207,7 +207,7 @@ export interface ActionRecord {
 
 export interface Email {
   id: string;
-  kind: "offhire" | "dispute";
+  kind: "offhire" | "dispute" | "complaint";
   machine_id: string;
   invoice_id?: string;
   decision_key?: string;
@@ -217,7 +217,7 @@ export interface Email {
   attachment_name: string;
   attachment_csv: string;
   status: "draft" | "approved" | "sent" | "failed";
-  trigger: "button" | "agent" | "user" | "app";
+  trigger: "button" | "agent" | "user" | "app" | "issue";
   seq?: number;
   gw?: string;
   ack?: boolean;
@@ -267,7 +267,91 @@ export interface AgentRun {
   updated_at: string;
 }
 
+export type Role = "admin" | "foreman";
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  zone_id?: string;
+  password_hash: string;
+  created_at: string;
+}
+
+export type LogType = "status_question" | "offhire_confirmation" | "issue_report" | "spec_mismatch" | "voice_note";
+export interface VoiceLog {
+  id: string;
+  foreman_id: string;
+  foreman_name: string;
+  zone_id: string;
+  machine_id: string | null;
+  type: LogType;
+  status: "processing" | "done" | "failed";
+  transcript: string;
+  translation_en: string;
+  summary: string;
+  language: string;
+  confidence: number;
+  audio_blob_id: string | null;
+  audio_mime?: string;
+  duration_s?: number;
+  model?: string;
+  error?: string;
+  created_at: string;
+}
+
+export interface Issue {
+  id: string;
+  machine_id: string;
+  zone_id: string;
+  kind: "wrong_spec" | "damage" | "not_working" | "other";
+  note: string;
+  voice_log_id?: string;
+  photo_blob_id?: string;
+  reported_by: string;
+  reported_by_name: string;
+  status: "open" | "resolved";
+  complaint_email_id?: string;
+  created_at: string;
+  resolved_at?: string;
+}
+
+export interface Blob { id: string; mime: string; data: string; created_at: string }
+
+export interface DocRecord {
+  id: string;
+  title: string;
+  kind: "contract" | "spec_sheet" | "invoice" | "schedule" | "other";
+  file_name: string;
+  uploaded_by: string;
+  status: "processing" | "ready" | "failed";
+  clause_count: number;
+  model?: string;
+  error?: string;
+  is_sample: boolean;
+  machine_id?: string;
+  created_at: string;
+}
+
+export interface DocClause {
+  id: string;
+  doc_id: string;
+  doc_title: string;
+  number: string;
+  heading: string;
+  text: string;
+  page: number | null;
+  topic: string;
+  machine_id?: string;
+}
+
 export interface Tables {
+  users: User;
+  voice_logs: VoiceLog;
+  issues: Issue;
+  blobs: Blob;
+  documents: DocRecord;
+  clauses: DocClause;
   sites: Site;
   zones: Zone;
   vendors: Vendor;

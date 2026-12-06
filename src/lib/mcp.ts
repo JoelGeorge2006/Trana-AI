@@ -8,6 +8,7 @@ import { CONFIDENCE_THRESHOLD, type Decision, type Snapshot } from "./engine";
 import { getStore } from "./store";
 import { TYPE_LABEL, type Citation, type MachineType } from "./types";
 import { fmtDate, uid } from "./util";
+import { searchClauses } from "./clauses";
 
 export const MCP_PROTOCOL = "2025-06-18";
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2025-11-25"];
@@ -52,6 +53,20 @@ export const TOOLS = [
         zone: { type: "string", description: "Zone that needs it (zone-a … zone-d), optional" },
       },
       required: ["type"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_clauses",
+    title: "Contract clause search",
+    description: "Search the uploaded contracts, spec sheets and invoices for clauses. Returns document, clause number, page and verbatim text. Use it to ground every recommendation.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "What to look for, e.g. 'notice period off-hire' or 'hour cap extra hours'" },
+        machine_id: { type: "string", description: "Optional fleet ID to prefer that machine's contract" },
+      },
+      required: ["query"],
       additionalProperties: false,
     },
   },
@@ -134,6 +149,11 @@ export async function callTool(name: string, args: Record<string, unknown>) {
       const conf = pick ? (pick.data_source === "simulated" ? 0.9 : 0.95) : 0.9;
       const cites: Citation[] = idle.slice(0, 5).map((m) => ({ kind: m.data_source === "simulated" ? "usage" : "packet", doc_id: m.machine_id, locator: `idle ${m.idle_days} d`, quote: m.next_need ?? "no scheduled need" }));
       return envelope(snap, { recommendation: rec, candidates: idle }, conf, cites);
+    }
+    case "search_clauses": {
+      const hits = await searchClauses(String(args.query ?? ""), args.machine_id ? String(args.machine_id) : undefined);
+      return envelope(snap, { matches: hits, note: hits.length ? undefined : "No clause matches. Do not assume a term that is not written." }, hits.length ? 0.9 : 0.5,
+        hits.map((h) => ({ kind: "contract" as const, doc_id: h.document, locator: `clause ${h.clause}${h.page ? `, page ${h.page}` : ""}`, quote: h.text })));
     }
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });

@@ -19,11 +19,12 @@ export interface Store {
 }
 
 const ALL_TABLES: TableName[] = [
+  "users", "voice_logs", "issues", "blobs", "documents", "clauses",
   "sites", "zones", "vendors", "machines", "contracts", "schedule", "invoices", "usage_daily", "tag_state",
   "packets", "events", "photos", "actions", "emails", "llm_calls", "mcp_calls", "agent_runs",
 ];
 /** Tables that hold live evidence; a sample-site reseed keeps them unless asked otherwise. */
-const LIVE_TABLES: TableName[] = ["usage_daily", "tag_state", "packets", "photos", "llm_calls", "mcp_calls", "agent_runs"];
+const LIVE_TABLES: TableName[] = ["users", "voice_logs", "issues", "blobs", "usage_daily", "tag_state", "packets", "photos", "llm_calls", "mcp_calls", "agent_runs"];
 
 type Row = { id: string };
 
