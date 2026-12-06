@@ -502,7 +502,7 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     pushDecision({
       key: `review:clause:${c.id}:${f.key}`, type: "review", machine_id: c.machine_id, source: w.machines.find((m) => m.id === c.machine_id)?.source ?? "simulated",
       title: `${c.id}: confirm the ${f.key.replace(/_/g, " ")}`,
-      summary: `Claude read ${f.value ?? "no value"} ${f.unit} from clause ${f.clause || "(not found)"} with confidence ${f.confidence}.${f.verified_quote === false ? " The quoted text does not appear word for word in the document." : ""} Decisions that use this term wait for a person to confirm it.`,
+      summary: `Gemini read ${f.value ?? "no value"} ${f.unit} from clause ${f.clause || "(not found)"} with confidence ${f.confidence}.${f.verified_quote === false ? " The quoted text does not appear word for word in the document." : ""} Decisions that use this term wait for a person to confirm it.`,
       savings: null, confidence: f.confidence, needs_review: true, urgency_days: 6,
       citations: [{ kind: "contract", doc_id: c.id, locator: `clause ${f.clause}`, quote: f.quote }], facts: {},
     });

@@ -23,7 +23,7 @@ export function CapturePage() {
     setMsg("Uploading…");
     try {
       await api("/api/photos", { machine_id: machine, data_url: preview.url, synthetic: preview.synthetic });
-      setMsg("Uploaded. Claude Haiku is reading the meter — result appears below and in the audit panel.");
+      setMsg("Uploaded. Gemini is reading the meter — result appears below and in the audit panel.");
       setPreview(null);
       refresh();
     } catch (e) { setMsg((e as Error).message); }

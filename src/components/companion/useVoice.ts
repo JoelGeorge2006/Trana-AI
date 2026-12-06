@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createRecognizer, speak as platformSpeak, speechSupported, type Recognizer } from "@/components/companion/platform";
+import { createRecognizer, platform, speak as platformSpeak, speechSupported, type Recognizer } from "@/components/companion/platform";
 
 export type VoiceState = "off" | "starting" | "listening" | "hearing" | "speaking" | "unsupported" | "denied" | "offline";
 
-export type SpeechLang = "hi" | "en" | "bn" | "mr" | "ta" | "te";
+export type SpeechLang = "hi" | "en" | "bn" | "mr" | "ta" | "te" | "kn" | "ml" | "gu";
 const LANG_TAG: Record<SpeechLang, string> = {
   hi: "hi-IN",
   en: "en-IN",
@@ -12,6 +12,9 @@ const LANG_TAG: Record<SpeechLang, string> = {
   mr: "mr-IN",
   ta: "ta-IN",
   te: "te-IN",
+  kn: "kn-IN",
+  ml: "ml-IN",
+  gu: "gu-IN",
 };
 export const speechLang = (lang: SpeechLang) => LANG_TAG[lang] ?? "hi-IN";
 
@@ -33,15 +36,16 @@ export function useVoice(lang: SpeechLang, onFinal: (text: string) => void) {
   useEffect(() => { finalCb.current = onFinal; }, [onFinal]);
 
   const startRec = useCallback(() => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) { setState("offline"); return; }
+    if (!platform.native && typeof navigator !== "undefined" && !navigator.onLine) { setState("offline"); return; }
     rec.current?.abort();
     let ended = false;
     const r = createRecognizer(speechLang(lang), {
       onStart: () => { setState((s) => (s === "speaking" ? s : "listening")); setError(null); },
       onSpeech: () => setState("hearing"),
       onPartial: (t) => { setInterim(t); setState("hearing"); },
-      onFinal: (t) => { setInterim(""); finalCb.current(t); },
+      onFinal: (t) => { console.info("[trana] heard:", t); setInterim(""); finalCb.current(t); },
       onError: (code, detail) => {
+        console.info("[trana] speech error:", code, detail ?? "");
         if (code === "not-allowed") { active.current = false; setState("denied"); setError("Microphone permission is off."); }
         else if (code === "network") { setState("offline"); setError("Speech recognition needs internet."); }
         else if (code === "other") setError(detail ?? "Speech error");
@@ -68,25 +72,25 @@ export function useVoice(lang: SpeechLang, onFinal: (text: string) => void) {
     setState("off");
   }, []);
 
-  /** Speak a reply, pausing recognition meanwhile. */
-  const speak = useCallback((text: string) => {
+  /** Speak a reply, pausing recognition meanwhile. ttsLang is a BCP-47 tag (default: the listening language). */
+  const speak = useCallback((text: string, ttsLang?: string) => {
     speaking.current = true;
     setState("speaking");
     rec.current?.abort();
     platformSpeak(text.replace(/₹/g, "rupees ").replace(/–/g, " to "), () => {
       speaking.current = false;
-      if (active.current) startRec(); else setState("off");
-    });
-  }, [startRec]);
+      if (active.current) restart.current(); else setState("off");
+    }, ttsLang ?? speechLang(lang));
+  }, [lang]);
 
   // Restart with the new language when it changes.
   useEffect(() => {
-    if (active.current) startRec();
+    if (active.current && !speaking.current) startRec();
     return () => { rec.current?.abort(); };
   }, [lang, startRec]);
 
   useEffect(() => {
-    const off = () => setState("offline");
+    const off = () => { if (!platform.native) setState("offline"); };
     const on = () => { if (active.current) startRec(); };
     window.addEventListener("offline", off);
     window.addEventListener("online", on);

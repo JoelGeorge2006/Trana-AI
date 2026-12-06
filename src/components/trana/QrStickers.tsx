@@ -17,7 +17,7 @@ export function QrStickers({ snap }: { snap: Snapshot }) {
   }, [snap.machines]);
   return (
     <section className="card rounded-[22px] p-5">
-      <CardHead title="QR stickers for the tags" sub={`Each code opens ${origin || "…"}/app on that machine. Print them after you deploy, so they point to the live address.`}
+      <CardHead title="QR stickers for the machines" sub={`Stick one on each machine. The foreman scans it in the Trana app before taking the photo, so the photo is filed under the right machine. Print them after you deploy, so they point to ${origin || "the live address"}.`}
         right={<button onClick={() => window.print()} className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-white">Print</button>} />
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 print:grid-cols-4">
         {snap.machines.map((m) => (

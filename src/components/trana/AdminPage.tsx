@@ -22,19 +22,12 @@ export function AdminPage() {
   const { snap, refresh } = useSnapshot();
   const [days, setDays] = useState("6");
   const [msg, setMsg] = useState<string | null>(null);
-  const [wsec, setWsec] = useState<Record<string, number>>({ SL07: 0, DG02: 0 });
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const origin = mounted ? window.location.origin : "";
   const op = async (body: Record<string, unknown>, ok = "Done") => {
     setMsg("Working…");
     try { const r = await api<Record<string, unknown>>("/api/admin", body); setMsg(`${ok}${r && "resumed" in r ? `: ${JSON.stringify(r.resumed)}` : ""}`); refresh(); }
     catch (e) { setMsg((e as Error).message); }
-  };
-  const sl = snap?.machines.find((m) => m.id === "SL-07");
-  const devsim = (tag: string, st: number, btn = 0) => {
-    const next = (wsec[tag] ?? 0) + (st ? 300 : 0);
-    setWsec({ ...wsec, [tag]: next });
-    return op({ op: "devsim", tag, st, btn, wsec: next }, `DEV-SIM packet sent for ${tag}`);
   };
   return (
     <Shell snap={snap}>
@@ -54,28 +47,18 @@ export function AdminPage() {
           <p className="text-xs text-gray-500">Current offset: {snap ? (snap.time_offset_ms / 86_400_000).toFixed(1) : "…"} days</p>
         </Card>
 
-        <Card title="Gateway" desc="The ESP32 gateway POSTs each tag packet to /api/ingest with Authorization: Bearer <token>. Tokens live in the GATEWAY_TOKENS env var (GW-01:secret).">
-          <pre className="overflow-x-auto rounded-lg bg-gray-900 p-3 text-[11px] text-gray-100">{`curl -X POST ${origin}/api/ingest \\
-  -H "Authorization: Bearer $GATEWAY_TOKEN" -H "Content-Type: application/json" \\
-  -d '{"id":"SL07","st":1,"wsec":15840,"lat":19.0670,"lon":72.8665,"fix":1,"btn":0,"seq":213,"bat":87,"rssi":-71}'`}</pre>
-          {sl?.live && <p className="text-xs text-gray-500">SL-07 last seen {new Date(sl.live.last_seen).toLocaleString("en-IN")} via {sl.live.gw}</p>}
-        </Card>
+        <Card title="LoRa base station" desc="Foremen with no internet send short reports from the phone to a LoRa sender over Bluetooth. The LoRa receiver at the site office is plugged into this laptop by USB. The bridge script reads each line and posts it here.">
+          <pre className="overflow-x-auto rounded-lg bg-gray-900 p-3 text-[11px] text-gray-100">{`TRANA_SERVER=${origin} GATEWAY_TOKEN=<secret> \\
+  node scripts/lora-bridge.mjs /dev/cu.usbserial-0001
 
-        <Card title="DEV-SIM tag packets (no hardware)" desc="For testing before the tags are ready. These packets are tagged DEV-SIM and every screen labels them as simulated — never use them in the recorded demo as if they were hardware.">
-          {["SL07", "DG02"].map((t) => (
-            <div key={t} className="flex flex-wrap items-center gap-2">
-              <span className="w-12 font-mono text-xs">{t}</span>
-              <Button size="sm" variant="outline" onClick={() => devsim(t, 1)}>Working</Button>
-              <Button size="sm" variant="outline" onClick={() => devsim(t, 0)}>Idle</Button>
-              <Button size="sm" variant="outline" onClick={() => devsim(t, 0, 1)}>Press off-hire button</Button>
-            </div>
-          ))}
-        </Card>
-
-        <Card title="Site geofence" desc="Re-centre the site and zone polygons on where your tags actually are (e.g. the GPS fix from your outdoor test).">
-          <Button variant="outline" disabled={sl?.live?.lat == null} onClick={() => op({ op: "recenter", lat: sl?.live?.lat, lon: sl?.live?.lon }, "Site re-centred on SL-07's last fix")}>
-            Re-centre on SL-07&apos;s last GPS fix
-          </Button>
+# One LoRa line (max 200 bytes):
+TR1|<client_id>|<foreman_id>|<lang>|<machine or ->|<N|S|M|D|O|H>|<text>`}</pre>
+          {(() => {
+            const lora = (snap?.voice_logs ?? []).filter((l) => l.channel === "lora").slice(0, 5);
+            return lora.length
+              ? <ul className="space-y-1 text-xs text-gray-600">{lora.map((l) => <li key={l.id}>{new Date(l.created_at).toLocaleString("en-IN")} · {l.foreman_name} · {l.machine_id ?? "no machine"} · {l.transcript}</li>)}</ul>
+              : <p className="text-xs text-gray-500">No LoRa reports yet.</p>;
+          })()}
         </Card>
 
         <Card title="Recovery & data" desc="Agent runs left pending or failed by a restart or API outage are retried automatically by cron; you can also run them now.">
@@ -84,16 +67,15 @@ export function AdminPage() {
             <Button variant="outline" onClick={() => op({ op: "show_sim", value: !(snap?.site.show_sim ?? true) }, "Default simulated-machine visibility toggled")}>
               {snap?.site.show_sim ? "Hide" : "Show"} simulated machines by default
             </Button>
-            <Button variant="destructive" onClick={() => confirm("Rebuild the synthetic sample site around today's date? Live tag data is kept.") && op({ op: "reset", keep_live: true }, "Sample site rebuilt")}>
+            <Button variant="destructive" onClick={() => confirm("Rebuild the synthetic sample site around today's date?") && op({ op: "reset", keep_live: true }, "Sample site rebuilt")}>
               Rebuild sample site
             </Button>
           </div>
         </Card>
-        <Card title="Other tools" desc="Upload real contracts, invoices or schedules for Claude to read, or use the web version of the phone app.">
+        <Card title="Other tools" desc="Upload real contracts, invoices or schedules for Gemini to read, or open the web version of the foreman app.">
           <div className="flex flex-wrap gap-4 text-[13px] font-medium">
             <Link href="/documents" className="underline-offset-2 hover:underline">Documents</Link>
-            <Link href="/capture" className="underline-offset-2 hover:underline">Hour-meter photo (web)</Link>
-            <Link href="/app" className="underline-offset-2 hover:underline">Companion app (web)</Link>
+            <Link href="/app" className="underline-offset-2 hover:underline">Foreman app (web)</Link>
           </div>
         </Card>
         {snap && <QrStickers snap={snap} />}

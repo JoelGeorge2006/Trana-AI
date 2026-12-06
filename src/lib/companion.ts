@@ -1,7 +1,7 @@
 /**
  * Voice companion brain. Deterministic first: machine IDs, yes/no and common
  * questions are parsed with rules (works in Hindi, Hinglish and English).
- * Claude (Haiku) is used only as a fallback parser and for live translation.
+ * Gemini (flash-lite) is used only as a fallback parser and for live translation.
  * Every number in a reply comes from the engine snapshot, never from a model.
  */
 import type { Decision, MachineView, Snapshot } from "./engine";

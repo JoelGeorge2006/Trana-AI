@@ -12,8 +12,9 @@ export const SESSION_COOKIE = "trana_session";
 const TTL_S = 60 * 60 * 24 * 14;
 
 export function authSecret() {
-  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
-  if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET is not set");
+  const s = process.env.AUTH_SECRET || process.env.SESSION_SECRET;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET (or AUTH_SECRET) is not set");
   return "dev-only-trana-secret-change-me";
 }
 

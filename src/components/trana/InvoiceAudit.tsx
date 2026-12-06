@@ -17,7 +17,7 @@ export function PhotoUpload({ machineId, onChanged }: { machineId: string; onCha
         const f = e.target.files?.[0];
         if (!f) return;
         setMsg("Uploading…");
-        try { await api("/api/photos", { machine_id: machineId, data_url: await fileToDataUrl(f) }); setMsg("Claude is reading the meter…"); onChanged(); }
+        try { await api("/api/photos", { machine_id: machineId, data_url: await fileToDataUrl(f) }); setMsg("Gemini is reading the meter…"); onChanged(); }
         catch (err) { setMsg((err as Error).message); }
       }} />
       {msg && <span className="ml-2 font-normal text-zinc-500 no-underline">{msg}</span>}

@@ -6,7 +6,7 @@ import { getStore } from "@/lib/store";
 export const maxDuration = 60;
 
 /**
- * Document understanding jobs (Claude). Body:
+ * Document understanding jobs (Gemini). Body:
  *  { kind: "contract", contract_id, text? | pdf_base64? }   — re-extract a contract (omit text to re-read the stored one)
  *  { kind: "invoice", text? | pdf_base64?, vendor_id?, file_name? }
  *  { kind: "schedule", text? | pdf_base64?, file_name? }
