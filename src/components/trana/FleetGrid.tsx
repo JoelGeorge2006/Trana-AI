@@ -11,17 +11,30 @@ export function FleetGrid({ snap, selected, onSelect, className }: { snap: Snaps
   const ms = snap.machines.filter((m) => snap.site.show_sim || m.source === "live_tag");
   return (
     <section className={cn("card lift flex flex-col justify-between rounded-[22px] p-5", className)}>
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-[15px] font-semibold tracking-tight">Fleet by zone</h2>
-        <span className="num text-[12px] text-zinc-500">{ms.length} machines</span>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h2 className="text-[15px] font-semibold tracking-tight">Fleet by zone</h2>
+          <span className="num text-[12px] text-zinc-500">{ms.length} machines</span>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
+          {LEGEND.map((s) => (
+            <span key={s} className="inline-flex items-center gap-1.5">
+              <span className={cn("size-2 rounded-[2px]", s === "no_signal" && "border border-dashed border-zinc-400")} style={{ background: s === "no_signal" ? undefined : STATUS_META[s].color }} />
+              {STATUS_META[s].short}
+            </span>
+          ))}
+        </div>
       </div>
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         {snap.zones.map((z) => {
           const row = ms.filter((m) => m.zone_id === z.id);
           if (!row.length) return null;
           return (
-            <div key={z.id} className="flex items-center gap-3">
-              <span className="w-14 shrink-0 text-[12px] text-zinc-500">{z.name.split(" · ")[0]}</span>
+            <div key={z.id} className="rounded-2xl bg-zinc-50/90 p-3 shadow-[0_0_0_1px_oklch(0_0_0/0.04)]">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <span className="text-[12.5px] font-semibold text-ink">{z.name}</span>
+                <span className="num text-[11px] text-zinc-400">{row.length}</span>
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {row.map((m) => (
                   <button
@@ -42,14 +55,6 @@ export function FleetGrid({ snap, selected, onSelect, className }: { snap: Snaps
             </div>
           );
         })}
-      </div>
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
-        {LEGEND.map((s) => (
-          <span key={s} className="inline-flex items-center gap-1.5">
-            <span className={cn("size-2 rounded-[2px]", s === "no_signal" && "border border-dashed border-zinc-400")} style={{ background: s === "no_signal" ? undefined : STATUS_META[s].color }} />
-            {STATUS_META[s].short}
-          </span>
-        ))}
       </div>
     </section>
   );
