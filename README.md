@@ -243,8 +243,8 @@ sequenceDiagram
 
 | Where | Task | Model |
 |---|---|---|
-| Server | Compare foreman data points with signed clauses, split multi-machine reports, write the reply in the foreman's language (`foreman_clause_compare`) | **gemini-3.8-flash** |
-| Server | Read scanned paper forms and machine photos (same call, image input) | **gemini-3.8-flash** |
+| Server | Compare foreman data points with signed clauses, split multi-machine reports, write the reply in the foreman's language (`foreman_clause_compare`). A person is waiting for the spoken reply, so this uses the fast model (about 1 s) | **gemini-3.5-flash-lite** |
+| Server | Read scanned paper forms and machine photos (same call, image input) | **gemini-3.5-flash-lite** |
 | Server | Split uploaded documents into clauses, extract contract, invoice and schedule terms | **gemini-3.8-flash** |
 | Server | Chat agent with MCP tools (`/chat`), vendor email drafts | **gemini-3.8-flash** |
 | Server | Audio transcription, translation, intent parsing, hour-meter photo reading; fallback when 3.8 Flash is busy (503 / 429) | **gemini-3.5-flash-lite** |
@@ -253,6 +253,8 @@ sequenceDiagram
 | Phone | Spoken replies (rate 0.88, slightly lower pitch; Google neural voice when online, on-device voice offline) | Android `TextToSpeech` |
 | Phone | QR sticker reading | Google ML Kit code scanner |
 | Server | Rupee figures, idle time, notice deadlines, hire periods, invoice checks | **No model.** Fixed rules in `src/lib/engine.ts` |
+
+When gemini-3.8-flash returns "503 high demand" or times out, the server uses gemini-3.5-flash-lite for the next 2 minutes instead of waiting on it again.
 
 Every Gemini call is logged to the `llm_calls` table with the model, token counts, time and an estimated cost. The **Admin → AI models, cost and speed** panel shows them.
 

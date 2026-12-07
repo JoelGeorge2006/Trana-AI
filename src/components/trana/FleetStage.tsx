@@ -4,20 +4,22 @@
  * Models: compressed .glb files in /public/models (meshopt + WebP).
  * Hotspots sit on the model and open the matching evidence section.
  */
-import { Component, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Bounds, ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import type { MachineView } from "./client";
 import { STATUS_META } from "./bits";
 import { cn } from "@/lib/utils";
+import { PROCEDURAL } from "./machineModels";
 
 export type EvidenceSection = "vibration" | "contract" | "photo";
 
 type Anchor = [number, number, number]; // fractions of the model's bounding box (x, y, z)
-interface ModelSpec { url: string; credit: string; href: string; anchors: Record<EvidenceSection, Anchor>; turn: number }
+/** A GLB file (url) when the server has one; otherwise the licence-free model built in machineModels.ts. */
+interface ModelSpec { url?: string; credit?: string; href?: string; anchors: Record<EvidenceSection, Anchor>; turn: number }
 
-export const MODELS: Partial<Record<MachineView["type"], ModelSpec>> = {
+export const MODELS: Record<MachineView["type"], ModelSpec> = {
   scissor_lift: {
     url: "/models/scissor-lift.glb",
     credit: "Scissor lift model: NoXiou5 (Sketchfab Standard licence)",
@@ -32,6 +34,9 @@ export const MODELS: Partial<Record<MachineView["type"], ModelSpec>> = {
     anchors: { vibration: [1.0, 0.35, 0.15], photo: [1.0, 0.72, 0.85], contract: [0.4, 1.0, 0.5] },
     turn: -0.5,
   },
+  boom_lift: { anchors: { vibration: [0.3, 0.12, 1.0], photo: [0.25, 0.3, 0.9], contract: [0.85, 0.85, 0.5] }, turn: -0.5 },
+  compressor: { anchors: { vibration: [0.4, 0.2, 1.0], photo: [0.7, 0.6, 1.0], contract: [0.3, 1.0, 0.5] }, turn: -0.55 },
+  lighting_tower: { anchors: { vibration: [0.5, 0.12, 1.0], photo: [0.6, 0.2, 1.0], contract: [0.35, 0.95, 0.5] }, turn: -0.5 },
 };
 
 const STATUS_HEX: Record<MachineView["status"], string> = {
@@ -70,10 +75,30 @@ function StatusRing({ color, pulse }: { color: string; pulse: boolean }) {
   );
 }
 
-function Machine({ spec, m, register }: { spec: ModelSpec; m: MachineView; register: (group: THREE.Group | null, points: HotRef["points"]) => void }) {
-  const { scene } = useGLTF(spec.url, false, true);
+type Register = (group: THREE.Group | null, points: HotRef["points"]) => void;
+
+/** Does the server have this model file? Checked once per URL with a HEAD request (no 404 noise, no flash). */
+const fileCheck = new Map<string, Promise<boolean>>();
+function hasFile(url: string) {
+  if (!fileCheck.has(url)) fileCheck.set(url, fetch(url, { method: "HEAD" }).then((r) => r.ok, () => false));
+  return fileCheck.get(url)!;
+}
+
+/** Loads the GLB file. Throws (caught by ModelBoundary) when the file is not on the server. */
+function GlbMachine({ spec, m, register }: { spec: ModelSpec; m: MachineView; register: Register }) {
+  const { scene } = useGLTF(spec.url!, false, true);
+  return <Machine source={scene} spec={spec} m={m} register={register} />;
+}
+
+/** The licence-free model drawn in code: always available. */
+function DrawnMachine({ spec, m, register }: { spec: ModelSpec; m: MachineView; register: Register }) {
+  const source = useMemo(() => PROCEDURAL[m.type](), [m.type]);
+  return <Machine source={source} spec={spec} m={m} register={register} />;
+}
+
+function Machine({ source, spec, m, register }: { source: THREE.Object3D; spec: ModelSpec; m: MachineView; register: Register }) {
   const { object, box } = useMemo(() => {
-    const object = scene.clone(true);
+    const object = source.clone(true);
     object.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
     // Normalise: largest side 3.2 units, centred on x/z, standing on y = 0.
     let b = new THREE.Box3().setFromObject(object);
@@ -83,7 +108,7 @@ function Machine({ spec, m, register }: { spec: ModelSpec; m: MachineView; regis
     const c = b.getCenter(new THREE.Vector3());
     object.position.set(-c.x, -b.min.y, -c.z);
     return { object, box: new THREE.Box3().setFromObject(object) };
-  }, [scene]);
+  }, [source]);
   const at = (a: Anchor) => new THREE.Vector3(
     THREE.MathUtils.lerp(box.min.x, box.max.x, a[0]),
     THREE.MathUtils.lerp(box.min.y, box.max.y, a[1]),
@@ -105,6 +130,14 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
   const spec = MODELS[m.type];
   const hot = useRef<HotRef>({ group: null, points: {} });
   const [failed, setFailed] = useState<string | null>(null);
+  const [present, setPresent] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const url = spec.url;
+    if (!url || url in present) return;
+    let live = true;
+    void hasFile(url).then((ok) => { if (live) setPresent((p) => ({ ...p, [url]: ok })); });
+    return () => { live = false; };
+  }, [spec.url, present]);
   const els = useRef<Partial<Record<EvidenceSection, HTMLElement | null>>>({});
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const register = useCallback((group: THREE.Group | null, points: HotRef["points"]) => { hot.current = { group, points }; }, []);
@@ -128,19 +161,9 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
     { section: "photo" as const, label: "Hour meter", value: photoReading, color: "#141414" },
     { section: "contract" as const, label: "Contract", value: `₹${Math.round(m.day_rate).toLocaleString("en-IN")}/day`, color: "#141414" },
   ];
-  if (!spec || failed === spec.url)
-    return (
-      <div className={cn("grid place-items-center text-center", className)}>
-        <div>
-          <p className="text-[13px] text-zinc-500">{spec ? "The 3D model file is not on this server. Add it to public/models to show it." : "No studio model for this machine type yet."}</p>
-          <div className="mt-3 flex flex-wrap justify-center gap-2">
-            {hotspots.map((h) => (
-              <button key={h.section} onClick={() => onHotspot(h.section)} className="chip-glass rounded-full px-3 py-1.5 text-[12px]"><span className="text-zinc-500">{h.label}</span> <span className="font-semibold">{h.value}</span></button>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+  // Use the GLB file when the server has it; otherwise (or if it fails to load) the drawn model.
+  const checked = !spec.url || spec.url in present;
+  const useFile = !!spec.url && present[spec.url] === true && failed !== spec.url;
   return (
     <div className={cn("relative", className)}>
       <Canvas shadows dpr={[1, 2]} camera={{ position: [5.5, 3.4, 6.5], fov: 30 }} frameloop={m.status === "working" ? "always" : "demand"} gl={{ antialias: true }}>
@@ -153,11 +176,15 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
           <Lightformer form="rect" intensity={1.0} position={[6, 2, 1]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} />
           <Lightformer form="circle" intensity={1.6} position={[0, 6, 2]} rotation-x={Math.PI / 2} scale={3} />
         </Environment>
-        <ModelBoundary key={spec.url} onError={() => setFailed(spec.url)}>
-          <Suspense fallback={null}>
-            <Machine key={m.id} spec={spec} m={m} register={register} />
-          </Suspense>
-        </ModelBoundary>
+        {!checked ? null : useFile ? (
+          <ModelBoundary key={spec.url} onError={() => setFailed(spec.url!)}>
+            <Suspense fallback={null}>
+              <GlbMachine key={m.id} spec={spec} m={m} register={register} />
+            </Suspense>
+          </ModelBoundary>
+        ) : (
+          <DrawnMachine key={`${m.id}-drawn`} spec={spec} m={m} register={register} />
+        )}
         <ContactShadows position={[0, 0, 0]} opacity={0.35} scale={9} blur={2.4} far={4} />
         <OrbitControls makeDefault enablePan={false} enableZoom={false} minPolarAngle={0.6} maxPolarAngle={Math.PI / 2.05} />
         <Projector onFrame={onFrame} />
@@ -182,7 +209,9 @@ export function FleetStage({ m, photoReading, onHotspot, className }: { m: Machi
           </button>
         ))}
       </div>
-      <a href={spec.href} target="_blank" rel="noreferrer" className="absolute right-3 bottom-2 text-[10px] text-zinc-400 hover:text-zinc-600">{spec.credit}</a>
+      {useFile && spec.href
+        ? <a href={spec.href} target="_blank" rel="noreferrer" className="absolute right-3 bottom-2 text-[10px] text-zinc-400 hover:text-zinc-600">{spec.credit}</a>
+        : <span className="absolute right-3 bottom-2 text-[10px] text-zinc-400">Model drawn by Trana (no licence needed)</span>}
       <span className="sr-only">{STATUS_META[m.status].label}</span>
     </div>
   );

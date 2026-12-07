@@ -43,21 +43,33 @@ function explain(e: unknown) {
 
 const isTransient = (e: unknown) => /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|abort|timed? ?out/i.test(String((e as Error)?.message ?? e) + String((e as Error)?.name ?? ""));
 /** Per-call time limit, so a slow or rate-limited call falls back instead of hanging the serverless function. */
-const callLimit = (model: string) => AbortSignal.timeout(model === MODELS.reason ? 25_000 : 20_000);
+/**
+ * Circuit breaker: when gemini-3.8-flash answers "503 high demand" (or times out), skip it for 2 minutes
+ * and go straight to gemini-3.5-flash-lite, instead of making every request wait for the same failure.
+ */
+let reasonDownUntil = 0;
+const reasonDown = () => Date.now() < reasonDownUntil;
+const markReasonDown = (m: string, e: unknown) => { if (m === MODELS.reason && isTransient(e)) reasonDownUntil = Date.now() + 120_000; };
+const callLimit = (model: string, reasonMs = 25_000) => AbortSignal.timeout(model === MODELS.reason ? reasonMs : 20_000);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One JSON call with a schema (with automatic fallback to fast model on transient 503/429). */
-async function callJSON<T>(opts: { purpose: string; model: string; system: string; parts: Part[]; schema: Record<string, unknown> }): Promise<{ data: T; model: string }> {
+async function callJSON<T>(opts: { purpose: string; model: string; system: string; parts: Part[]; schema: Record<string, unknown>; reasonMs?: number; retryFast?: boolean }): Promise<{ data: T; model: string }> {
   if (!llmConfigured()) throw new LlmError("GEMINI_API_KEY is not set. Trana AI will not guess; the item goes to a person.");
-  const candidates = opts.model === MODELS.reason ? [MODELS.reason, MODELS.fast] : [opts.model];
+  const candidates = opts.model === MODELS.reason ? (reasonDown() ? [MODELS.fast] : [MODELS.reason, MODELS.fast])
+    // Voice path: Flash-Lite, Flash-Lite again after a short pause, then 3.8 Flash (free-tier "busy" errors are brief).
+    : opts.retryFast ? [MODELS.fast, MODELS.fast, ...(reasonDown() ? [] : [MODELS.reason])]
+      : [opts.model];
+  let attempt = 0;
   let lastErr: unknown = null;
   for (const m of candidates) {
+    if (attempt++ > 0 && m === MODELS.fast) await wait(800);
     const t0 = Date.now();
     try {
       const res = await client().models.generateContent({
         model: m,
         contents: [{ role: "user", parts: opts.parts }],
-        config: { systemInstruction: opts.system, responseMimeType: "application/json", responseJsonSchema: opts.schema, abortSignal: callLimit(m) },
+        config: { systemInstruction: opts.system, responseMimeType: "application/json", responseJsonSchema: opts.schema, abortSignal: callLimit(m, opts.reasonMs) },
       });
       const u = res.usageMetadata;
       await logCall(opts.purpose, m, t0, true, u?.promptTokenCount ?? 0, u?.candidatesTokenCount ?? 0);
@@ -69,6 +81,7 @@ async function callJSON<T>(opts: { purpose: string; model: string; system: strin
       if (e instanceof LlmError) throw e;
       const msg = e instanceof SyntaxError ? "Gemini returned invalid JSON" : explain(e);
       await logCall(opts.purpose, m, t0, false, 0, 0, msg);
+      markReasonDown(m, e);
       if (isTransient(e) && m !== candidates[candidates.length - 1]) continue;
       throw new LlmError(msg);
     }
@@ -250,7 +263,7 @@ export async function runAgent(system: string, history: Content[], tools: AgentT
   let activeModel: string = MODELS.reason;
   for (let i = 0; i < maxSteps; i++) {
     let res;
-    const tryModels = activeModel === MODELS.reason ? [MODELS.reason, MODELS.fast, MODELS.fast] : [MODELS.fast, MODELS.fast];
+    const tryModels = activeModel === MODELS.reason && !reasonDown() ? [MODELS.reason, MODELS.fast, MODELS.fast] : [MODELS.fast, MODELS.fast];
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < tryModels.length; attempt++) {
       const m = tryModels[attempt];
@@ -265,6 +278,7 @@ export async function runAgent(system: string, history: Content[], tools: AgentT
       } catch (e) {
         lastErr = e;
         await logCall("chat_agent", m, t0, false, 0, 0, explain(e));
+        markReasonDown(m, e);
         if (!isTransient(e)) throw new LlmError(explain(e));
         if (attempt > 0) await wait(600);
       }
@@ -422,7 +436,9 @@ export async function analyzeForemanWithClauses(input: {
   };
   const { data, model } = await callJSON<ForemanAnalysis>({
     purpose: "foreman_clause_compare",
-    model: MODELS.reason,
+    model: MODELS.fast, // a person is waiting for the spoken reply: Flash-Lite answers in about 1 s
+    retryFast: true,
+    reasonMs: 10_000,
     schema,
     system:
       "You process construction foreman inputs (voice in any language: Hindi, Hinglish, English, Bengali, Tamil, Telugu, Marathi, etc., plus optional form fields). " +

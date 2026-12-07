@@ -14,7 +14,7 @@ import {
   api, getToken, initPlatform, loraConnect, loraDisconnect, loraSend, loraSupported,
   scanQr, setToken, takePhoto,
 } from "@/components/companion/platform";
-import { SignIn, StatusChip, type Me, type Status } from "./CompanionAuth";
+import { NO_AUTO_KEY, SignIn, StatusChip, type Me, type Status } from "./CompanionAuth";
 import { speechLang, useVoice, type SpeechLang } from "./useVoice";
 import { matchWake } from "./wake";
 
@@ -147,7 +147,7 @@ export function Companion() {
   }, []);
   if (!ready) return <div className="min-h-dvh bg-[#f7f3ea]" />;
   return me
-    ? <Home me={me} onSignOut={() => { setToken(""); write(ME_KEY, null); setMe(null); }} />
+    ? <Home me={me} onSignOut={() => { setToken(""); write(ME_KEY, null); write(NO_AUTO_KEY, 1); setMe(null); }} />
     : <SignIn onDone={(u) => { write(ME_KEY, u); setMe(u); }} />;
 }
 
@@ -260,7 +260,8 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     saveReports((rs) => [r, ...rs]);
     go("sending");
     const out = await upload(r);
-    if (youTurn && out.translation && r.lang !== "en") patchTurn(youTurn, { sub: out.translation });
+    // Show Gemini's English translation under the foreman's words (not when it only repeats the Hindi).
+    if (youTurn && out.translation && r.lang !== "en" && out.translation.trim() !== (r.text ?? "").trim()) patchTurn(youTurn, { sub: out.translation });
     if (out.ok) {
       if (fixed) say(fixed[0], fixed[1], speechLang(r.lang));
       else if (out.reply) say(out.reply, r.lang === "en" ? "" : out.replySub, out.replyLang ?? speechLang(r.lang));

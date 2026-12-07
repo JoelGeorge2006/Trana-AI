@@ -5,7 +5,7 @@ import { pushToKaya } from "./kaya";
 import { analyzeForemanWithClauses, llmConfigured, type MachineUpdate } from "./llm";
 import { findMachine } from "./companion";
 import { ensureSeeded } from "./store";
-import type { Email, Issue, LogType, Recommendation, VoiceLog } from "./types";
+import type { Email, Issue, LogType, Machine, Recommendation, VoiceLog } from "./types";
 import { fmtDateTime, uid } from "./util";
 import { ISSUE_LABEL, saveBlob } from "./voice";
 
@@ -53,6 +53,39 @@ function machinesIn(text: string, fleet: string[]) {
   return [...found];
 }
 
+/** Words for each machine type, in English, Hinglish and Devanagari (including the on-device model's spellings). */
+const TYPE_WORDS: [Machine["type"], RegExp][] = [
+  ["scissor_lift", /scissor|lift|सि[ज़जस]र|लिफ्ट|लिफ़्ट|\bलि\b/i],
+  ["boom_lift", /boom|बूम/i],
+  ["dg_set", /generator|genset|\bdg\b|जनरेटर|जेनरेटर|जेनरेतर|जेन|डीजी|डी जी/i],
+  ["compressor", /compressor|कंप्रेसर|कम्प्रेसर/i],
+  ["lighting_tower", /light|tower|लाइट|टावर/i],
+];
+const IDLE_WORDS = /idle|standing|khad[ai]|khadi|band|stopped|खड़|खड|बंद|रुक/i;
+const DAY_WORDS: [RegExp, number][] = [
+  [/(\d+)\s*(?:din|day|दिन)/i, -1], [/(?:teen|three|तीन)\s*(?:din|day|दिन)/i, 3], [/(?:do|two|दो)\s*(?:din|day|दिन)/i, 2],
+  [/(?:char|four|चार)\s*(?:din|day|दिन)/i, 4], [/(?:paanch|panch|five|पांच|पाँच)\s*(?:din|day|दिन)/i, 5], [/(?:hafte|week|हफ़्ते|हफ्ते)/i, 7],
+];
+
+/**
+ * Rule-based fallback: split the words into clauses, find the machine types said to be idle and for how long,
+ * and pick the one idle the longest (a machine of that type in the foreman's zone).
+ */
+function idleFromWords(text: string, machines: Machine[], zoneId?: string): { machine_id: string; idle_days: number } | undefined {
+  let best: { machine_id: string; idle_days: number } | undefined;
+  for (const part of text.split(/[।.,;]|\s(?=ज़ोन|zone|जेन|जनरेटर|सि[ज़जस]र|generator|scissor|boom|बूम)/i)) {
+    if (!IDLE_WORDS.test(part)) continue;
+    const type = TYPE_WORDS.find(([, re]) => re.test(part))?.[0];
+    if (!type) continue;
+    let days = 1;
+    for (const [re, n] of DAY_WORDS) { const m = re.exec(part); if (m) { days = n === -1 ? Number(m[1]) : n; break; } }
+    const pool = machines.filter((m) => m.type === type);
+    const pick = pool.find((m) => m.zone_id === zoneId && m.sim?.working === false) ?? pool.find((m) => m.zone_id === zoneId) ?? pool[0];
+    if (pick && (!best || days > best.idle_days)) best = { machine_id: pick.id, idle_days: days };
+  }
+  return best;
+}
+
 /** Everyday machine names for the spoken photo request: [Hindi, English]. */
 const EVERYDAY: Record<string, [string, string]> = {
   scissor_lift: ["लिफ़्ट", "lift"], boom_lift: ["बूम लिफ़्ट", "boom lift"], dg_set: ["जेनरेटर", "generator"],
@@ -89,7 +122,7 @@ export async function processForemanInput(b: ForemanIngestBody) {
   const rankedClauses = [
     ...clauses.filter((c) => c.machine_id && mentioned.includes(c.machine_id)),
     ...clauses.filter((c) => !c.machine_id || !mentioned.includes(c.machine_id)),
-  ].slice(0, 80);
+  ].slice(0, 40);
 
   let analysis: Awaited<ReturnType<typeof analyzeForemanWithClauses>> | null = null;
   if (llmConfigured()) {
@@ -292,7 +325,9 @@ export async function processForemanInput(b: ForemanIngestBody) {
   let evidenceId = analysis?.evidence_machine_id ?? null;
   let replyLocal = analysis?.reply_local;
   let replyLocalEn = analysis?.reply_local_en;
-  const idle = (analysis?.machine_updates ?? []).filter((u) => (u.idle_days ?? 0) >= 1).sort((x, y) => (y.idle_days ?? 0) - (x.idle_days ?? 0))[0];
+  const idle = (analysis?.machine_updates ?? []).filter((u) => (u.idle_days ?? 0) >= 1).sort((x, y) => (y.idle_days ?? 0) - (x.idle_days ?? 0))[0]
+    // No Gemini (free-tier limit, outage): find the idle machine from the words, so the reply still follows the script.
+    ?? (!analysis ? idleFromWords(rawText, machines, b.zone_id) : undefined);
   if (!image && idle) {
     const m = machines.find((x) => x.id === idle.machine_id);
     const lang = (analysis?.reply_lang || b.lang || "hi-IN").slice(0, 2);
