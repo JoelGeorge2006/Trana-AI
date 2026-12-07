@@ -8,7 +8,7 @@
  * With no internet, a short text report goes over the LoRa link to the PM base station.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, FileText, LogOut, Radio, Send, Wifi, WifiOff, X, Mic, MicOff, QrCode } from "lucide-react";
+import { Camera, FileText, LogOut, Radio, Send, Wifi, WifiOff, X, QrCode, Settings2, ChevronDown, Cpu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   api, getToken, initPlatform, loraConnect, loraDisconnect, loraSend, loraSupported,
@@ -16,6 +16,7 @@ import {
 } from "@/components/companion/platform";
 import { SignIn, StatusChip, type Me, type Status } from "./CompanionAuth";
 import { speechLang, useVoice, type SpeechLang } from "./useVoice";
+import { matchWake } from "./wake";
 
 // ---------------------------------------------------------------- types + storage
 interface Report {
@@ -64,7 +65,7 @@ const AFTER: Record<SpeechLang, Record<After, string>> = {
   gu: { evidence: "ફોટો અને QR મળી ગયા. ડેટા પ્રોજેક્ટ મેનેજરને મોકલ્યો.", evidencePhoto: "ફોટો મળી ગયો. ડેટા પ્રોજેક્ટ મેનેજરને મોકલ્યો.", noPhoto: "ઠીક છે. ડેટા પ્રોજેક્ટ મેનેજરને મોકલ્યો." },
 };
 const NO_RE = /\b(nahi|nahin|nai|no|nope|mat|skip)\b|नहीं|नही|मत|नको|வேண்டாம்|இல்லை|వద్దు|లేదు|ಬೇಡ|ഇല്ല|വേണ്ട|না|ના|નથી/i;
-const YES_RE = /\b(haan|han|ha|haa|yes|yeah|ok|okay|ji|bhejni|bhejo|bhej|send|sure)\b|हाँ|हां|हा|जी|भेज|हो|ஆம்|சரி|అవును|సరే|ಹೌದು|ಸರಿ|അതെ|ശരി|হ্যাঁ|হাঁ|হা|હા|હાં/i;
+const YES_RE = /\b(haan|han|ha|haa|yes|yeah|ok|okay|ji|bhejni|bhejo|bhej|send|sure|scan|theek|thik)\b|हाँ|हां|हा|जी|भेज|हो|ठीक|स्कैन|ओके|करता|करती|ஆம்|சரி|అవును|సరే|ಹೌದು|ಸರಿ|അതെ|ശരി|হ্যাঁ|হাঁ|হা|હા|હાં/i;
 /** Machine id from a QR sticker: ".../app?m=SL-07" or just "SL-07". */
 const qrMachine = (raw: string | null) => (raw ? /(?:[?&]m=)?\b([A-Z]{2}-\d{2})\b/i.exec(raw)?.[1]?.toUpperCase() ?? null : null);
 const SAY: Record<SpeechLang, Record<Phrase, string>> = {
@@ -78,9 +79,6 @@ const SAY: Record<SpeechLang, Record<Phrase, string>> = {
   bn: { prompt: "হ্যাঁ, বলুন। আজ সাইটে কী আপডেট আছে?", lora: "ইন্টারনেট নেই। LoRa রেডিওতে সাইট অফিসে পাঠিয়েছি।", queued: "ইন্টারনেট নেই। সেভ করেছি, নেটওয়ার্ক এলে পাঠাব।", noHear: "কিছু শুনতে পাইনি। আবার হে ত্রানা বলুন।", photoQueued: "ইন্টারনেট নেই। ছবি সেভ আছে, নেটওয়ার্ক এলে যাবে।" },
   gu: { prompt: "હા, બોલો. આજે સાઇટ પર શું અપડેટ છે?", lora: "ઇન્ટરનેટ નથી. LoRa રેડિયોથી સાઇટ ઓફિસને મોકલ્યું.", queued: "ઇન્ટરનેટ નથી. સેવ કર્યું છે, નેટવર્ક આવતાં જ મોકલીશ.", noHear: "કંઈ સંભળાયું નહીં. ફરી હે ત્રાના બોલો.", photoQueued: "ઇન્ટરનેટ નથી. ફોટો સેવ છે, નેટવર્ક આવતાં જશે." },
 };
-
-/** "Hey Trana" as Android hears it in each language. */
-const WAKE = /(?:^|\s)(?:(?:hey|hi|he|hay|ok|हे|है|हाय|ஹே|హే|ಹೇ|ഹേ|হে|હે)[\s,]*)?(?:trana|tarana|tranna|trauna|tranaa|त्राना|त्राणा|ट्राना|तराना|ட்ரானா|திரானா|த்ரானா|ట్రానా|త్రానా|ತ್ರಾನಾ|ಟ್ರಾನಾ|ട്രാന|ത്രാന|ত্রানা|ট্রানা|ત્રાના|ટ્રાના)(?:\s*(?:ai|एआई|ए आई))?(?=$|[\s,.!?:।])[\s,.!?:।]*|(?:^|\s)(?:hey|hi|हे)\s+(?:tara|rana|tryna|trina|trayna|राणा|राना)(?=$|[\s,.!?:।])[\s,.!?:।]*/i;
 
 /** Pick the reply language from the script the recogniser wrote. */
 function scriptLang(text: string, home: SpeechLang): SpeechLang {
@@ -124,6 +122,19 @@ function loraLine(r: Report, me: Me, fleet: string[]) {
   return head + body;
 }
 
+/** Greeting after "Hey Trana", with the foreman's name. [spoken line, English subtitle] */
+function greeting(lang: SpeechLang, me: Me): [string, string] {
+  const first = me.name.split(" ")[0];
+  const local = me.name_hi || first;
+  const sub = `Yes ${first}, go ahead. What's today's update on site?`;
+  if (lang === "hi") return [`हाँ ${local} जी, बोलिए। आज साइट का क्या अपडेट है?`, sub];
+  if (lang === "mr") return [`हो ${local} जी, बोला. आज साइटवर काय अपडेट आहे?`, sub];
+  if (lang === "en") return [sub, ""];
+  return [SAY[lang].prompt, sub];
+}
+const sub = (lang: SpeechLang, k: Phrase) => (lang === "en" ? "" : SAY.en[k]);
+const subAfter = (lang: SpeechLang, k: After) => (lang === "en" ? "" : AFTER.en[k]);
+
 // ---------------------------------------------------------------- app
 export function Companion() {
   const [me, setMe] = useState<Me | null>(null);
@@ -142,6 +153,8 @@ export function Companion() {
 
 // ---------------------------------------------------------------- home
 type Stage = "wake" | "report" | "sending" | "followup" | "evidence";
+interface Turn { id: string; who: "trana" | "you"; text: string; sub?: string }
+interface UploadOut { ok: boolean; reply?: string; replyLang?: string; replySub?: string; evidence?: { id: string; label: string | null } | null; translation?: string }
 
 function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [home, setHome] = useState<SpeechLang>(() => read<SpeechLang>(LANG_KEY, "hi"));
@@ -150,20 +163,33 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const stageRef = useRef<Stage>("wake");
   const replyLang = useRef<SpeechLang>(home);
   const [reports, setReports] = useState<Report[]>(() => read<Report[]>(OUTBOX_KEY, []));
+  const [turns, setTurns] = useState<Turn[]>([]);
   const [online, setOnline] = useState(true);
   const [lora, setLora] = useState<string | null>(null);
   const [loraErr, setLoraErr] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ image: string; kind: "form_scan" | "photo" } | null>(null);
   const [note, setNote] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+  const [showReports, setShowReports] = useState(false);
+  const [evidence, setEvidence] = useState<{ id: string; label: string | null } | null>(null);
   const fleet = useRef<string[]>(read<string[]>(FLEET_KEY, []));
   const reportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Report text heard so far; Android ends each sentence at a pause, so parts are joined. */
+  /** Report text heard so far; speech ends at each pause, so the parts are joined. */
   const reportBuf = useRef<string[]>([]);
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The spoken report a follow-up photo belongs to. */
   const parent = useRef<{ client_id: string; lang: SpeechLang } | null>(null);
+  const convo = useRef<HTMLDivElement>(null);
 
   const go = (s: Stage) => { stageRef.current = s; setStage(s); };
+  const addTurn = useCallback((t: Omit<Turn, "id">) => {
+    const id = newId();
+    setTurns((ts) => [...ts.slice(-7), { ...t, id }]);
+    return id;
+  }, []);
+  const patchTurn = useCallback((id: string, p: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t))), []);
+  useEffect(() => { convo.current?.scrollTo({ top: convo.current.scrollHeight, behavior: "smooth" }); }, [turns]);
+
   const saveReports = useCallback((fn: (r: Report[]) => Report[]) => {
     setReports((prev) => {
       const next = fn(prev).slice(0, 20);
@@ -183,8 +209,8 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     }).catch(() => setOnline(false));
   }, []);
 
-  /** Upload one report. Returns false when the network is down. */
-  const upload = useCallback(async (r: Report): Promise<{ ok: boolean; reply?: string; replyLang?: string }> => {
+  /** Upload one report. ok=false means the network is down. */
+  const upload = useCallback(async (r: Report): Promise<UploadOut> => {
     try {
       const res = await api("/api/foreman/ingest", {
         method: "POST",
@@ -201,7 +227,11 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
       setOnline(true);
       const reply = d.reply_local || d.reply_en || "";
       patch(r.client_id, { status: "sent", reply, image: undefined, points: d.voice_log?.extracted_points ?? [], machine_id: d.voice_log?.machine_id ?? r.machine_id });
-      return { ok: true, reply, replyLang: d.reply_lang };
+      return {
+        ok: true, reply, replyLang: d.reply_lang, replySub: d.reply_local_en,
+        evidence: d.evidence_machine_id ? { id: d.evidence_machine_id, label: d.evidence_machine_label } : null,
+        translation: d.voice_log?.translation_en,
+      };
     } catch (e) {
       console.warn("Trana upload failed:", String((e as Error)?.message ?? e));
       setOnline(false);
@@ -212,47 +242,55 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const heard = useRef<(text: string) => void>(() => {});
   const voice = useVoice(listenLang, (text) => heard.current(text));
 
+  /** Trana speaks one line and shows it with its English subtitle. */
+  const say = useCallback((text: string, subtitle: string | undefined, lang: string) => {
+    addTurn({ who: "trana", text, sub: subtitle || undefined });
+    voice.speak(text, lang);
+  }, [addTurn, voice]);
+
   const clearTimers = () => {
     if (reportTimer.current) clearTimeout(reportTimer.current);
     if (endTimer.current) clearTimeout(endTimer.current);
   };
   /** Back to waiting for "Hey Trana". */
-  const toWake = useCallback(() => { parent.current = null; setListenLang(home); go("wake"); }, [home]);
+  const toWake = useCallback(() => { parent.current = null; setEvidence(null); setListenLang(home); go("wake"); }, [home]);
 
   /** Send a report: internet first, LoRa if there is no internet, else keep it for later. */
-  const submit = useCallback(async (r: Report, fixedReply?: string) => {
+  const submit = useCallback(async (r: Report, fixed?: [string, string], youTurn?: string) => {
     saveReports((rs) => [r, ...rs]);
     go("sending");
     const out = await upload(r);
-    const say = (t: string, l?: string) => voice.speak(t, l ?? speechLang(r.lang));
+    if (youTurn && out.translation && r.lang !== "en") patchTurn(youTurn, { sub: out.translation });
     if (out.ok) {
-      const reply = fixedReply ?? out.reply;
-      if (reply) say(reply, fixedReply ? speechLang(r.lang) : out.replyLang);
-      // Gemini asked "Do you want to send a photo?": wait for yes or no.
-      if (!fixedReply && !r.image && reply?.trim().endsWith("?")) {
+      if (fixed) say(fixed[0], fixed[1], speechLang(r.lang));
+      else if (out.reply) say(out.reply, r.lang === "en" ? "" : out.replySub, out.replyLang ?? speechLang(r.lang));
+      // Trana asked for the QR + meter photo: wait for the foreman (voice "ठीक है" / "haan", or a tap).
+      if (!fixed && !r.image && (out.evidence || out.reply?.trim().endsWith("?"))) {
         parent.current = { client_id: r.client_id, lang: r.lang };
+        setEvidence(out.evidence ?? null);
         go("followup");
         if (reportTimer.current) clearTimeout(reportTimer.current);
-        reportTimer.current = setTimeout(() => { if (stageRef.current === "followup") toWake(); }, 25000);
+        reportTimer.current = setTimeout(() => { if (stageRef.current === "followup") toWake(); }, 90000);
         return;
       }
     } else if (!r.image && lora) {
       try {
         await loraSend(loraLine(r, me, fleet.current));
         patch(r.client_id, { status: "lora" });
-        say(SAY[r.lang].lora);
+        say(SAY[r.lang].lora, sub(r.lang, "lora"), speechLang(r.lang));
       } catch {
         patch(r.client_id, { status: "queued" });
-        say(SAY[r.lang].queued);
+        say(SAY[r.lang].queued, sub(r.lang, "queued"), speechLang(r.lang));
       }
     } else {
       patch(r.client_id, { status: "queued" });
-      say(r.image ? SAY[r.lang].photoQueued : SAY[r.lang].queued);
+      const k = r.image ? "photoQueued" : "queued";
+      say(SAY[r.lang][k], sub(r.lang, k), speechLang(r.lang));
     }
     toWake();
-  }, [lora, me, patch, saveReports, toWake, upload, voice]);
+  }, [lora, me, patch, patchTurn, saveReports, say, toWake, upload]);
 
-  /** QR sticker first, then the photo (hour meter, damage). Both go with the spoken report. */
+  /** QR sticker first, then the photo (hour meter or damage). Both go with the spoken report. */
   const collectEvidence = async () => {
     clearTimers();
     const p = parent.current;
@@ -262,16 +300,18 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     const qr = qrMachine(await scanQr());
     const img = await takePhoto();
     voice.start();
-    if (!img) { voice.speak(AFTER[lang].noPhoto, speechLang(lang)); toWake(); return; }
+    if (!img) { say(AFTER[lang].noPhoto, subAfter(lang, "noPhoto"), speechLang(lang)); toWake(); return; }
+    const k: After = qr ? "evidence" : "evidencePhoto";
+    addTurn({ who: "you", text: qr ? `QR ${qr} + meter photo` : "Meter photo" });
     await submit(
-      { client_id: newId(), at: new Date().toISOString(), lang, source: "photo", image: img, qr_machine_id: qr, machine_id: qr, related_client_id: p?.client_id, status: "sending" },
-      qr ? AFTER[lang].evidence : AFTER[lang].evidencePhoto,
+      { client_id: newId(), at: new Date().toISOString(), lang, source: "photo", image: img, qr_machine_id: qr, machine_id: qr ?? evidence?.id, related_client_id: p?.client_id, status: "sending" },
+      [AFTER[lang][k], subAfter(lang, k)],
     );
   };
   const skipEvidence = () => {
     clearTimers();
     const lang = parent.current?.lang ?? home;
-    voice.speak(AFTER[lang].noPhoto, speechLang(lang));
+    say(AFTER[lang].noPhoto, subAfter(lang, "noPhoto"), speechLang(lang));
     toWake();
   };
 
@@ -281,10 +321,11 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     reportBuf.current = [];
     if (!text) return;
     clearTimers();
-    void submit({ client_id: newId(), at: new Date().toISOString(), lang: replyLang.current, source: "voice", text, status: "sending" });
-  }, [submit]);
+    const youTurn = addTurn({ who: "you", text });
+    void submit({ client_id: newId(), at: new Date().toISOString(), lang: replyLang.current, source: "voice", text, status: "sending" }, undefined, youTurn);
+  }, [addTurn, submit]);
 
-  // While the foreman is still talking (partial text), do not send yet.
+  // While the foreman is still talking (live text), do not send yet.
   useEffect(() => {
     if (voice.interim && stageRef.current === "report" && endTimer.current) clearTimeout(endTimer.current);
   }, [voice.interim]);
@@ -296,7 +337,7 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
       if (reportTimer.current) clearTimeout(reportTimer.current);
       reportBuf.current.push(text);
       if (endTimer.current) clearTimeout(endTimer.current);
-      endTimer.current = setTimeout(finishReport, 2200);
+      endTimer.current = setTimeout(finishReport, 1800);
       return;
     }
     if (s === "followup") {
@@ -304,26 +345,26 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
       else if (YES_RE.test(text)) void collectEvidence();
       return;
     }
-    const m = WAKE.exec(text);
-    if (!m) return;
-    const rest = text.slice(m.index + m[0].length).trim();
+    const rest = matchWake(text);
+    if (rest === null) return;
     const lang = scriptLang(text, home);
     replyLang.current = lang;
-    if (rest.split(/\s+/).length >= 3) {
-      // "Hey Trana, SL-07 kal se band hai" — the report came with the wake word.
-      void submit({ client_id: newId(), at: new Date().toISOString(), lang, source: "voice", text: rest, status: "sending" });
+    if (rest.split(/\s+/).filter(Boolean).length >= 3) {
+      // "Hey Trana, DG-02 aaj bhi band" — the update came with the wake phrase.
+      const youTurn = addTurn({ who: "you", text: rest });
+      void submit({ client_id: newId(), at: new Date().toISOString(), lang, source: "voice", text: rest, status: "sending" }, undefined, youTurn);
       return;
     }
     reportBuf.current = [];
     go("report");
     setListenLang(lang);
-    voice.speak(SAY[lang].prompt, speechLang(lang));
+    const [line, subtitle] = greeting(lang, me);
+    say(line, subtitle, speechLang(lang));
     if (reportTimer.current) clearTimeout(reportTimer.current);
     reportTimer.current = setTimeout(() => {
-      if (stageRef.current !== "report") return;
-      go("wake");
-      setListenLang(home);
-      voice.speak(SAY[lang].noHear, speechLang(lang));
+      if (stageRef.current !== "report" || reportBuf.current.length) return;
+      toWake();
+      say(SAY[lang].noHear, sub(lang, "noHear"), speechLang(lang));
     }, 20000);
   }
 
@@ -369,6 +410,7 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   };
   const sendDraft = () => {
     if (!draft) return;
+    addTurn({ who: "you", text: draft.kind === "form_scan" ? "Scanned form" : "Photo" });
     void submit({ client_id: newId(), at: new Date().toISOString(), lang: home, source: draft.kind, image: draft.image, text: note.trim() || undefined, status: "sending" });
     setDraft(null);
   };
@@ -376,59 +418,113 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const pickLang = (l: SpeechLang) => { setHome(l); setListenLang(l); replyLang.current = l; write(LANG_KEY, l); };
 
   const orbState = stage === "sending" ? "thinking" : voice.state;
-  const headline =
-    stage === "sending" ? "Sending to the site office…"
-      : stage === "evidence" ? "Scan the QR, then take the photo."
-      : voice.state === "speaking" ? "Speaking"
-        : stage === "report" ? "Listening. Tell me today's update."
-        : stage === "followup" ? "Send a photo? Say yes or no."
-          : voice.state === "denied" ? "Microphone is off. Allow it in Settings."
-            : voice.state === "offline" ? "No internet for speech on this browser."
-              : voice.state === "off" ? "Tap the circle to start listening."
-                : "Say “Hey Trana”";
+  const status =
+    stage === "sending" ? "Thinking…"
+      : stage === "evidence" ? "Scan the QR, then take the photo"
+        : voice.state === "speaking" ? "Trana is speaking"
+          : stage === "report" ? (voice.state === "hearing" ? "Listening…" : "Your turn. Tell me today's update")
+            : stage === "followup" ? "Say “ठीक है” or tap Scan QR"
+              : voice.state === "denied" ? "Microphone is off. Allow it in Settings"
+                : voice.state === "offline" ? "This browser needs internet for speech"
+                  : voice.state === "off" ? "Tap the orb to start listening"
+                    : voice.state === "starting" ? "Starting the microphone…"
+                      : "Say “Hey Trana”";
+  const zone = me.zone_id ? `Zone ${me.zone_id.replace("zone-", "").toUpperCase()}` : "Site";
+  const initials = me.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const pending = reports.filter((r) => r.status === "queued" || r.status === "sending").length;
+  const level = Math.min(1, voice.level);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-[#f7f3ea] px-5 pt-[calc(var(--sat,0px)+12px)] pb-[calc(var(--sab,0px)+16px)] text-[#16130d]">
+    <main className="mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden bg-[radial-gradient(120%_70%_at_50%_100%,#f6e2b3_0%,#f7f3ea_55%)] pt-[calc(var(--sat,0px)+10px)] pb-[calc(var(--sab,0px)+12px)] text-[#16130d]">
       {/* header */}
-      <header className="flex items-center justify-between">
-        <div className="min-w-0">
-          <p className="truncate text-[17px] font-semibold tracking-tight">{me.name}</p>
-          <p className="text-[12.5px] text-black/55">{me.zone_id ? me.zone_id.replace("zone-", "Zone ").toUpperCase().replace("ZONE", "Zone") : "Site"} · Foreman</p>
+      <header className="flex items-center justify-between px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#16130d] text-[13px] font-semibold text-[#f7c11e]">{initials}</span>
+          <div className="min-w-0">
+            <p className="truncate text-[16px] leading-tight font-semibold tracking-tight">{me.name}</p>
+            <p className="text-[12px] text-black/50">{zone} · Foreman</p>
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className={cn("flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium", online ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900")}>
-            {online ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}{online ? "Online" : "Offline"}
+          <span className={cn("flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium", online ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900")}>
+            {online ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}{online ? "Online" : pending ? `Offline · ${pending}` : "Offline"}
           </span>
-          <button aria-label="Sign out" onClick={onSignOut} className="press grid size-8 place-items-center rounded-full bg-black/5"><LogOut className="size-4" /></button>
+          <button aria-label="Settings" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)} className={cn("press grid size-8 place-items-center rounded-full", showSettings ? "bg-[#16130d] text-white" : "bg-black/5")}><Settings2 className="size-4" /></button>
         </div>
       </header>
 
-      {/* language */}
-      <div className="-mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-        {LANGS.map((l) => (
-          <button key={l.code} onClick={() => pickLang(l.code)} className={cn("press h-8 shrink-0 rounded-full px-3 text-[13px]", home === l.code ? "bg-[#16130d] text-white" : "bg-black/5 text-black/70")}>{l.label}</button>
-        ))}
+      {/* settings (inline, no drawer) */}
+      {showSettings && (
+        <section className="pop mx-5 mt-3 space-y-3 rounded-2xl bg-white/85 p-3.5 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_10px_30px_-14px_rgb(0_0_0/0.25)] backdrop-blur">
+          <div>
+            <p className="mb-1.5 text-[12px] font-medium text-black/50">Language</p>
+            <div className="flex flex-wrap gap-1.5">
+              {LANGS.map((l) => (
+                <button key={l.code} onClick={() => pickLang(l.code)} className={cn("press h-8 rounded-full px-3 text-[13px]", home === l.code ? "bg-[#16130d] text-white" : "bg-black/5 text-black/70")}>{l.label}</button>
+              ))}
+            </div>
+          </div>
+          <p className="flex items-center gap-1.5 text-[12.5px] text-black/55"><Cpu className="size-3.5" />Speech: {voice.engine}</p>
+          {loraSupported && (
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-[13px]"><Radio className={cn("size-4", lora ? "text-emerald-700" : "text-black/40")} />{lora ? `LoRa: ${lora}` : loraErr ?? "LoRa sender not connected"}</span>
+              <button onClick={lora ? () => { void loraDisconnect(); setLora(null); } : connectLora} className="press h-8 rounded-full bg-black/5 px-3 text-[13px] font-medium">{lora ? "Disconnect" : "Connect"}</button>
+            </div>
+          )}
+          <button onClick={onSignOut} className="press flex h-9 items-center gap-1.5 rounded-full bg-black/5 px-3 text-[13px]"><LogOut className="size-3.5" />Sign out</button>
+        </section>
+      )}
+
+      {/* conversation */}
+      <div ref={convo} className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-2 [scrollbar-width:none]">
+        {turns.length === 0 && !voice.interim ? (
+          <div className="flex h-full flex-col items-center justify-center text-center">
+            <p className="text-[28px] leading-tight font-semibold tracking-tight">Say “Hey Trana”</p>
+            <p className="mt-2 max-w-[290px] text-[15px] leading-snug text-black/55">Then tell me today&apos;s update in your language. I will note it and send it to the project manager.</p>
+            <p className="mt-5 rounded-2xl bg-white/70 px-4 py-2.5 text-[14px] leading-snug text-black/60">“DG-02 aaj bhi band. Zone B ka kaam khatam.”</p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-4">
+            {turns.map((t) => (
+              <li key={t.id} className={cn("rise flex", t.who === "you" ? "justify-end" : "justify-start")}>
+                {t.who === "trana" ? (
+                  <div className="max-w-[92%]">
+                    <p className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-[#a16207] uppercase"><span className="orb orb-mini size-3" data-state="listening" />Trana</p>
+                    <p className="text-[21px] leading-snug font-medium tracking-tight">{t.text}</p>
+                    {t.sub && <p className="mt-1 text-[14.5px] leading-snug text-black/50">{t.sub}</p>}
+                  </div>
+                ) : (
+                  <div className="max-w-[85%] rounded-[22px] rounded-br-md bg-[#16130d] px-4 py-2.5 text-white">
+                    <p className="text-[16.5px] leading-snug">{t.text}</p>
+                    {t.sub && <p className="mt-1 border-t border-white/15 pt-1 text-[13.5px] leading-snug text-white/65">{t.sub}</p>}
+                  </div>
+                )}
+              </li>
+            ))}
+            {voice.interim && stage !== "wake" && (
+              <li className="flex justify-end">
+                <p className="max-w-[85%] rounded-[22px] rounded-br-md bg-black/8 px-4 py-2.5 text-[16.5px] leading-snug text-black/60">{voice.interim}…</p>
+              </li>
+            )}
+          </ul>
+        )}
       </div>
 
-      {/* orb */}
-      <section className="flex flex-1 flex-col items-center justify-center py-6">
-        <button
-          aria-label={voice.isActive() ? "Stop listening" : "Start listening"}
-          onClick={() => (voice.isActive() ? voice.stop() : voice.start())}
-          className="orb press size-44"
-          data-state={orbState}
-        />
-        <p className="mt-7 text-center text-[19px] font-medium tracking-tight">{headline}</p>
-        <p className="mt-2 min-h-[44px] max-w-[300px] text-center text-[15px] leading-snug text-black/55">
-          {voice.interim || (stage === "wake" && voice.state !== "off" ? "Then speak in any language." : "")}
-        </p>
-        {voice.state === "off" && <p className="flex items-center gap-1.5 text-[13px] text-black/45"><MicOff className="size-3.5" />Not listening</p>}
-        {voice.state !== "off" && stage === "wake" && <p className="flex items-center gap-1.5 text-[13px] text-black/45"><Mic className="size-3.5" />Listening for “Hey Trana”</p>}
-      </section>
+      {/* photo request after a report */}
+      {stage === "followup" && !draft && (
+        <section className="pop mx-5 mb-2 rounded-2xl bg-white p-3.5 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_10px_30px_-14px_rgb(0_0_0/0.25)]">
+          <p className="text-[15px] font-semibold">{evidence ? `Scan the QR on ${evidence.label ?? evidence.id}` : "Send a photo with this report"}</p>
+          <p className="text-[13px] text-black/55">Then photograph the hour meter{evidence ? ` (${evidence.id})` : ""}.</p>
+          <div className="mt-3 flex gap-2">
+            <button onClick={skipEvidence} className="press h-12 flex-1 rounded-xl bg-black/5 text-[15px]">Skip</button>
+            <button onClick={() => void collectEvidence()} className="press flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-[#f7c11e] text-[15.5px] font-semibold text-[#16130d]"><QrCode className="size-5" />Scan QR + photo</button>
+          </div>
+        </section>
+      )}
 
-      {/* photo / form draft */}
+      {/* photo / form preview */}
       {draft && (
-        <section className="pop mb-3 rounded-2xl bg-white p-3 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_-12px_rgb(0_0_0/0.2)]">
+        <section className="pop mx-5 mb-2 rounded-2xl bg-white p-3 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_10px_30px_-14px_rgb(0_0_0/0.25)]">
           <div className="flex gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- camera data URL preview */}
             <img src={draft.image} alt="" className="size-20 rounded-xl object-cover" />
@@ -444,60 +540,51 @@ function Home({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         </section>
       )}
 
-      {/* follow-up: photo and QR for the report just sent */}
-      {stage === "followup" && !draft && (
-        <section className="pop mb-3 rounded-2xl bg-white p-3 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_-12px_rgb(0_0_0/0.2)]">
-          <p className="px-1 text-[15px] font-medium">Send a photo with this report?</p>
-          <p className="px-1 text-[13px] text-black/55">Scan the QR on the machine, then photograph the hour meter or the problem.</p>
-          <div className="mt-3 flex gap-2">
-            <button onClick={skipEvidence} className="press h-11 flex-1 rounded-xl bg-black/5 text-[15px]">No photo</button>
-            <button onClick={() => void collectEvidence()} className="press flex h-11 flex-[2] items-center justify-center gap-1.5 rounded-xl bg-[#16130d] text-[15px] font-medium text-white"><QrCode className="size-4" />Scan QR + photo</button>
-          </div>
-        </section>
-      )}
+      {/* orb + status */}
+      <section className="flex flex-col items-center px-5 pt-1">
+        <button
+          aria-label={voice.isActive() ? "Stop listening" : "Start listening"}
+          onClick={() => (voice.isActive() ? voice.stop() : voice.start())}
+          className="orb press size-[104px] transition-transform duration-100"
+          style={{ transform: `scale(${1 + level * 0.18})` }}
+          data-state={orbState}
+        />
+        <p className="mt-3 text-center text-[14.5px] font-medium text-black/65">{status}</p>
+      </section>
 
-      {/* main actions */}
-      {!draft && stage !== "followup" && (
-        <section className="grid grid-cols-2 gap-2.5">
-          <button onClick={() => capture("form_scan")} className="press flex h-[72px] flex-col items-start justify-center rounded-2xl bg-white px-4 text-left shadow-[0_1px_2px_rgb(0_0_0/0.06)]">
-            <FileText className="size-5" /><span className="mt-1 text-[15px] font-medium">Scan form</span>
+      {/* actions */}
+      {!draft && (
+        <section className="mt-3 grid grid-cols-3 gap-2 px-5">
+          <button onClick={() => capture("form_scan")} className="press flex h-14 flex-col items-center justify-center rounded-2xl bg-white/80 text-[12.5px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06)]"><FileText className="mb-0.5 size-5" />Scan form</button>
+          <button onClick={() => capture("photo")} className="press flex h-14 flex-col items-center justify-center rounded-2xl bg-white/80 text-[12.5px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06)]"><Camera className="mb-0.5 size-5" />Take photo</button>
+          <button onClick={() => setShowReports((v) => !v)} aria-expanded={showReports} className={cn("press flex h-14 flex-col items-center justify-center rounded-2xl text-[12.5px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06)]", showReports ? "bg-[#16130d] text-white" : "bg-white/80")}>
+            <span className="mb-0.5 flex items-center gap-1 text-[15px] font-semibold">{reports.length}<ChevronDown className={cn("size-4 transition-transform", showReports && "rotate-180")} /></span>Reports
           </button>
-          <button onClick={() => capture("photo")} className="press flex h-[72px] flex-col items-start justify-center rounded-2xl bg-white px-4 text-left shadow-[0_1px_2px_rgb(0_0_0/0.06)]">
-            <Camera className="size-5" /><span className="mt-1 text-[15px] font-medium">Take photo</span>
-          </button>
         </section>
       )}
 
-      {/* LoRa */}
-      {loraSupported && (
-        <section className="mt-2.5 flex items-center justify-between rounded-2xl bg-white/60 px-4 py-2.5">
-          <span className="flex items-center gap-2 text-[13.5px]"><Radio className={cn("size-4", lora ? "text-emerald-700" : "text-black/40")} />{lora ? `LoRa: ${lora}` : loraErr ?? "LoRa sender not connected"}</span>
-          <button onClick={lora ? () => { void loraDisconnect(); setLora(null); } : connectLora} className="press h-8 rounded-full bg-black/5 px-3 text-[13px] font-medium">{lora ? "Disconnect" : "Connect"}</button>
-        </section>
-      )}
-
-      {/* recent */}
-      {reports.length > 0 && (
-        <section className="mt-4">
-          <p className="mb-2 text-[13px] font-medium text-black/55">Your reports</p>
-          <ul className="space-y-2">
-            {reports.slice(0, 6).map((r) => (
-              <li key={r.client_id} className="rise rounded-2xl bg-white px-4 py-3 shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-[14.5px] font-medium">{r.source === "form_scan" ? "Scanned form" : r.source === "photo" ? "Photo" : "Voice"}{r.machine_id ? ` · ${r.machine_id}` : ""}</p>
-                  <StatusChip s={r.status} />
-                </div>
-                {r.text && <p className="mt-1 line-clamp-2 text-[14px] text-black/70">{r.text}</p>}
-                {r.points && r.points.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {r.points.slice(0, 5).map((p, i) => <span key={i} className="rounded-md bg-[#f7f3ea] px-2 py-0.5 text-[12px] text-black/70">{p.key}: {p.value}</span>)}
+      {/* reports (inline) */}
+      {showReports && (
+        <section className="mx-5 mt-2 max-h-[40dvh] overflow-y-auto rounded-2xl [scrollbar-width:none]">
+          {reports.length === 0 ? <p className="rounded-2xl bg-white/70 px-4 py-3 text-[14px] text-black/55">No reports yet.</p> : (
+            <ul className="space-y-2">
+              {reports.slice(0, 10).map((r) => (
+                <li key={r.client_id} className="rounded-2xl bg-white px-4 py-3 shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-[14px] font-medium">{r.source === "form_scan" ? "Scanned form" : r.source === "photo" ? "Photo" : "Voice"}{r.machine_id ? ` · ${r.machine_id}` : ""}</p>
+                    <StatusChip s={r.status} />
                   </div>
-                )}
-                {r.reply && <p className="mt-2 text-[13.5px] leading-snug text-black/55">{r.reply}</p>}
-                {r.error && <p className="mt-1 text-[13px] text-red-700">{r.error}</p>}
-              </li>
-            ))}
-          </ul>
+                  {r.text && <p className="mt-1 line-clamp-2 text-[13.5px] text-black/70">{r.text}</p>}
+                  {r.points && r.points.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {r.points.slice(0, 5).map((p, i) => <span key={i} className="rounded-md bg-[#f7f3ea] px-2 py-0.5 text-[12px] text-black/70">{p.key}: {p.value}</span>)}
+                    </div>
+                  )}
+                  {r.error && <p className="mt-1 text-[13px] text-red-700">{r.error}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </main>

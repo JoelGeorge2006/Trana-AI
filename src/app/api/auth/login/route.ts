@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const token = signSession(u);
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
   return Response.json(
-    { token, user: { id: u.id, email: u.email, name: u.name, role: u.role, zone_id: u.zone_id } },
+    { token, user: { id: u.id, email: u.email, name: u.name, name_hi: u.name_hi, role: u.role, zone_id: u.zone_id } },
     { headers: { "Set-Cookie": `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 14}${secure}` } },
   );
 }

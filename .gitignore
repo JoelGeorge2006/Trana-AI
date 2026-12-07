@@ -52,3 +52,7 @@ android/app/build/
 android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/build/
 scripts/lora-queue.jsonl
+
+# On-device voice models (scripts/fetch-voice-models.sh)
+android/app/src/main/assets/voice/
+android/app/libs/*.aar

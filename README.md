@@ -92,11 +92,11 @@ docker compose up --build       # http://localhost:3000
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
-npm run mobile:build      # web bundle → Capacitor sync → debug APK
+npm run mobile:build      # voice models (first time, ~200 MB) → web bundle → Capacitor sync → debug APK
 npm run mobile:install    # adb reverse tcp:3000, install, launch
 ```
 
-The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Step-by-step device setup and the demo script are in [`RUN.md`](RUN.md).
+The APK (about 165 MB: it contains the 137 MB IndicConformer model, for 64-bit ARM phones) is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The models are downloaded once by [`scripts/fetch-voice-models.sh`](scripts/fetch-voice-models.sh), pinned and checked by SHA-256, and are not stored in Git. Step-by-step device setup and the demo script are in [`RUN.md`](RUN.md).
 
 ---
 
@@ -248,8 +248,9 @@ sequenceDiagram
 | Server | Split uploaded documents into clauses, extract contract, invoice and schedule terms | **gemini-3.8-flash** |
 | Server | Chat agent with MCP tools (`/chat`), vendor email drafts | **gemini-3.8-flash** |
 | Server | Audio transcription, translation, intent parsing, hour-meter photo reading; fallback when 3.8 Flash is busy (503 / 429) | **gemini-3.5-flash-lite** |
-| Phone | Wake phrase and speech-to-text | Android `SpeechRecognizer` (Google), on the device |
-| Phone | Spoken replies (rate 0.88, slightly lower pitch) | Android `TextToSpeech` |
+| Phone | Wake phrase "Hey Trana" and Hindi speech-to-text, continuously, offline | **AI4Bharat IndicConformer** (Hindi, CTC, int8) with **Silero VAD v5**, through sherpa-onnx, on the device ([`TranaEarsPlugin.kt`](android/app/src/main/java/ai/trana/companion/TranaEarsPlugin.kt)) |
+| Phone | Speech-to-text for the other 8 languages, and in the web app | Android `SpeechRecognizer` / browser speech recognition |
+| Phone | Spoken replies (rate 0.88, slightly lower pitch; Google neural voice when online, on-device voice offline) | Android `TextToSpeech` |
 | Phone | QR sticker reading | Google ML Kit code scanner |
 | Server | Rupee figures, idle time, notice deadlines, hire periods, invoice checks | **No model.** Fixed rules in `src/lib/engine.ts` |
 
@@ -294,7 +295,8 @@ Every Gemini call is logged to the `llm_calls` table with the model, token count
 
 - **One code base** for the Android APK and the web version at `/app`. Only the platform layer differs: `src/components/companion/platform.ts` (web) and `mobile/src/platform.native.ts` (Android), swapped by a Vite alias.
 - **Sign-in** with email and password. The token is stored on the phone and sent as a Bearer header.
-- **Always listening for "Hey Trana"** while the app is open. The wake phrase is matched in nine scripts. The reply language follows the script that the recogniser wrote, and Gemini replies in the language of the update.
+- **Always listening for "Hey Trana"** while the app is open. In Hindi this runs on the phone with **AI4Bharat IndicConformer**: one microphone stream, no system beeps, no network needed, muted while Trana speaks. The model writes the name inconsistently ("हेप राना", "हे ट्रैनर", "य ट्रैनर"), so [`wake.ts`](src/components/companion/wake.ts) matches measured spellings and rejects look-alikes ("पुराना", "आज ही जाना है").
+- **Conversation like a voice assistant:** every Trana line is shown in Hindi with an English subtitle; the foreman's words are shown with Gemini's English translation. Trana greets the foreman by name ("हाँ रमेश जी, बोलिए। आज साइट का क्या अपडेट है?") and, after the update, asks for the one photo that settles the bill ("नोट कर लिया। लिफ़्ट का QR स्कैन करके मीटर की फ़ोटो भेज दीजिए।"). The machine is the one idle the longest. "ठीक है" opens the QR scanner, then the camera.
 - **Joined sentences:** Android ends recognition at each pause. The app joins the parts and sends after 2.2 s of silence.
 - **Follow-up:** if the reply asks for a photo, the app waits 25 s for yes or no, and shows **Scan QR + photo** and **No photo** buttons.
 - **Scan form** and **Take photo:** the image is resized to 1600 px JPEG before upload.

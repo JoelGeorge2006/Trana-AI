@@ -272,6 +272,8 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  /** First name in Devanagari for spoken greetings ("हाँ रमेश जी"). */
+  name_hi?: string;
   role: Role;
   zone_id?: string;
   password_hash: string;

@@ -11,7 +11,8 @@ import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { TextToSpeech, QueueStrategy } from "@capacitor-community/text-to-speech";
 import { Camera } from "@capacitor/camera";
 import { BarcodeScanner, BarcodeFormat } from "@capacitor-mlkit/barcode-scanning";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import type { Ears, EarHandlers } from "@/components/companion/ears";
 import { BleClient, dataViewToText } from "@capacitor-community/bluetooth-le";
 import { shrink } from "@/components/companion/image";
 
@@ -99,15 +100,65 @@ export function createRecognizer(lang: string, h: RecHandlers): Recognizer {
   };
 }
 
+// ---------------------------------------------------------------- on-device Hindi ears (AI4Bharat IndicConformer)
+interface TranaEarsPlugin {
+  load(): Promise<{ loadMs: number }>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  mute(o: { on: boolean }): Promise<void>;
+  status(): Promise<{ loaded: boolean; running: boolean; loadMs: number; error: string | null }>;
+  addListener(event: "speech" | "partial" | "heard" | "level" | "error", cb: (d: { text?: string; level?: number; message?: string }) => void): Promise<PluginListenerHandle>;
+}
+const TranaEars = registerPlugin<TranaEarsPlugin>("TranaEars");
+let earHandles: PluginListenerHandle[] = [];
+export const ears: Ears = {
+  supports: (lang) => lang.toLowerCase().startsWith("hi"),
+  label: "On-device Hindi · AI4Bharat IndicConformer",
+  load: async () => { await TranaEars.load(); },
+  start: async (h: EarHandlers) => {
+    await Promise.all(earHandles.map((x) => x.remove()));
+    earHandles = await Promise.all([
+      TranaEars.addListener("speech", () => h.onSpeech()),
+      TranaEars.addListener("partial", (d) => d.text && h.onPartial(d.text)),
+      TranaEars.addListener("heard", (d) => d.text && h.onHeard(d.text)),
+      TranaEars.addListener("level", (d) => h.onLevel(d.level ?? 0)),
+      TranaEars.addListener("error", (d) => h.onError(d.message ?? "Speech error")),
+    ]);
+    await TranaEars.start();
+  },
+  stop: async () => { await TranaEars.stop(); await Promise.all(earHandles.map((x) => x.remove())); earHandles = []; },
+  mute: async (on) => { await TranaEars.mute({ on }); },
+};
+
 // ---------------------------------------------------------------- text to speech
 // Calm, soothing delivery: a little slower and a little lower than the default.
 const CALM = { rate: 0.88, pitch: 0.94, volume: 1.0 } as const;
+
+/**
+ * The most natural installed voice for the language: Google's network (neural) voice when online,
+ * the on-device voice when offline. Voice names look like "hi-in-x-hia-network" / "hi-in-x-hia-local".
+ */
+let voiceList: { voiceURI: string; lang: string; localService: boolean }[] | null = null;
+async function pickVoice(lang: string): Promise<number | undefined> {
+  try {
+    voiceList ??= (await TextToSpeech.getSupportedVoices()).voices;
+    const want = lang.toLowerCase().replace("_", "-");
+    const same = voiceList.map((v, i) => ({ v, i })).filter(({ v }) => v.lang.toLowerCase().replace("_", "-") === want);
+    if (!same.length) return undefined;
+    const online = navigator.onLine;
+    const score = ({ v }: { v: { voiceURI: string; localService: boolean } }) =>
+      (online && /network/i.test(v.voiceURI) ? 4 : 0) + (!online && v.localService ? 4 : 0) + (/-x-hia-|-x-iol-|-x-ena-/i.test(v.voiceURI) ? 1 : 0);
+    return same.sort((a, b) => score(b) - score(a))[0].i;
+  } catch {
+    return undefined;
+  }
+}
 export function speak(text: string, done: () => void, lang = "en-IN") {
   // Fallback timer: some TTS engines never resolve when a voice is missing.
   let finished = false;
   const finish = () => { if (!finished) { finished = true; clearTimeout(timer); done(); } };
   const timer = setTimeout(finish, 3000 + text.length * 110);
-  TextToSpeech.speak({ text, lang, ...CALM, category: "ambient", queueStrategy: QueueStrategy.Flush })
+  pickVoice(lang).then((voice) => TextToSpeech.speak({ text, lang, voice, ...CALM, category: "ambient", queueStrategy: QueueStrategy.Flush }))
     .then(finish, () =>
       // The language has no installed voice: read it with the Indian-English voice instead.
       TextToSpeech.speak({ text, lang: "en-IN", ...CALM, category: "ambient", queueStrategy: QueueStrategy.Flush }).then(finish, finish));

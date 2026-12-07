@@ -53,6 +53,12 @@ function machinesIn(text: string, fleet: string[]) {
   return [...found];
 }
 
+/** Everyday machine names for the spoken photo request: [Hindi, English]. */
+const EVERYDAY: Record<string, [string, string]> = {
+  scissor_lift: ["लिफ़्ट", "lift"], boom_lift: ["बूम लिफ़्ट", "boom lift"], dg_set: ["जेनरेटर", "generator"],
+  compressor: ["कंप्रेसर", "compressor"], lighting_tower: ["लाइट टावर", "light tower"],
+};
+
 const issueTypes = new Set<LogType>(["issue_report", "spec_mismatch"]);
 
 export async function processForemanInput(b: ForemanIngestBody) {
@@ -62,7 +68,7 @@ export async function processForemanInput(b: ForemanIngestBody) {
     const dups = all.filter((v) => v.client_id === b.client_id);
     if (dups.length) {
       const recs = (await store.all("recommendations")).filter((r) => dups.some((d) => d.id === r.voice_log_id));
-      return { voice_log: dups[0], voice_logs: dups, recommendation: recs[0] ?? null, recommendations: recs, duplicate: true, reply_hi: "", reply_en: "", reply_local: "", reply_lang: "" };
+      return { voice_log: dups[0], voice_logs: dups, recommendation: recs[0] ?? null, recommendations: recs, duplicate: true, reply_hi: "", reply_en: "", reply_local: "", reply_lang: "", reply_local_en: "", evidence_machine_id: null, evidence_machine_label: null };
     }
   }
   const image = b.image_b64 ? { ...splitDataUrl(b.image_b64, b.image_mime), kind: b.image_kind ?? "photo" } as const : undefined;
@@ -143,6 +149,7 @@ export async function processForemanInput(b: ForemanIngestBody) {
         recommendation: analysis?.recommendation || "",
         action: analysis?.action ?? ruleAction(analysis?.type ?? ruleType),
         confidence: analysis?.confidence ?? 0.85,
+        idle_days: null,
       }];
   // A QR scan pins a photo to that machine.
   if (qrMachine && !updates.some((u) => u.machine_id === qrMachine)) updates = [{ ...updates[0], machine_id: qrMachine }, ...updates.slice(1)];
@@ -279,6 +286,23 @@ export async function processForemanInput(b: ForemanIngestBody) {
   });
 
   const first = recs[0];
+
+  // Which machine's QR + meter photo settles the most money: the one idle the longest.
+  // For Hindi and English the spoken line is fixed, so it matches the demo script word for word.
+  let evidenceId = analysis?.evidence_machine_id ?? null;
+  let replyLocal = analysis?.reply_local;
+  let replyLocalEn = analysis?.reply_local_en;
+  const idle = (analysis?.machine_updates ?? []).filter((u) => (u.idle_days ?? 0) >= 1).sort((x, y) => (y.idle_days ?? 0) - (x.idle_days ?? 0))[0];
+  if (!image && idle) {
+    const m = machines.find((x) => x.id === idle.machine_id);
+    const lang = (analysis?.reply_lang || b.lang || "hi-IN").slice(0, 2);
+    if (m && (lang === "hi" || lang === "en")) {
+      evidenceId = m.id;
+      const [hi, en] = EVERYDAY[m.type] ?? ["मशीन", "machine"];
+      replyLocal = lang === "hi" ? `नोट कर लिया। ${hi} का QR स्कैन करके मीटर की फ़ोटो भेज दीजिए।` : `Noted. Scan the ${en}'s QR and send a photo of the meter.`;
+      replyLocalEn = `Noted. Scan the ${en}'s QR and send a photo of the meter.`;
+    }
+  }
   return {
     voice_log: voiceLogs[0],
     voice_logs: voiceLogs,
@@ -286,7 +310,10 @@ export async function processForemanInput(b: ForemanIngestBody) {
     recommendations: recs,
     reply_hi: analysis?.reply_hi || `समझ गया। ${first.machine_id ? `${first.machine_id} का अपडेट` : "अपडेट"} प्रोजेक्ट मैनेजर को भेज दिया।`,
     reply_en: analysis?.reply_en || first.recommendation,
-    reply_local: analysis?.reply_local || (/^en/i.test(b.lang ?? "") ? "Got it. Sent to the project manager." : "समझ गया। अपडेट प्रोजेक्ट मैनेजर को भेज दिया।"),
+    reply_local: replyLocal || (/^en/i.test(b.lang ?? "") ? "Got it. Sent to the project manager." : "समझ गया। अपडेट प्रोजेक्ट मैनेजर को भेज दिया।"),
     reply_lang: analysis?.reply_lang || b.lang || "hi-IN",
+    reply_local_en: replyLocalEn || (analysis?.reply_local ? analysis.reply_en : "Got it. Sent to the project manager."),
+    evidence_machine_id: evidenceId,
+    evidence_machine_label: evidenceId ? machines.find((m) => m.id === evidenceId)?.label ?? null : null,
   };
 }

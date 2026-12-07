@@ -305,6 +305,10 @@ export interface ForemanAnalysis {
   reply_local: string;
   /** BCP-47 code of reply_local, for text-to-speech (for example hi-IN, ta-IN, en-IN). */
   reply_lang: string;
+  /** English subtitle for reply_local. */
+  reply_local_en: string;
+  /** Machine whose photo the reply asks for (QR + meter), or null. */
+  evidence_machine_id: string | null;
   action: "offhire" | "dispute" | "hold_payment" | "replace_spec" | "move" | "keep" | "review";
   confidence: number;
   /** One entry per machine the foreman talked about (a report can cover several machines). */
@@ -321,6 +325,8 @@ export interface MachineUpdate {
   recommendation: string;
   action: ForemanAnalysis["action"];
   confidence: number;
+  /** Days the foreman says it has stood idle or off ("today" = 1, "three days" = 3); null if not idle. */
+  idle_days: number | null;
 }
 
 export async function analyzeForemanWithClauses(input: {
@@ -352,7 +358,7 @@ export async function analyzeForemanWithClauses(input: {
     required: [
       "transcript", "language", "translation_en", "summary", "type", "machine_id",
       "extracted_points", "compared_clauses", "comparison_summary", "recommendation",
-      "reply_hi", "reply_en", "reply_local", "reply_lang", "action", "confidence", "machine_updates",
+      "reply_hi", "reply_en", "reply_local", "reply_lang", "reply_local_en", "evidence_machine_id", "action", "confidence", "machine_updates",
     ],
     properties: {
       transcript: { type: "string" },
@@ -379,13 +385,15 @@ export async function analyzeForemanWithClauses(input: {
       reply_en: { type: "string" },
       reply_local: { type: "string" },
       reply_lang: { type: "string" },
+      reply_local_en: { type: "string" },
+      evidence_machine_id: { type: ["string", "null"] },
       action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
       confidence: { type: "number" },
       machine_updates: {
         type: "array",
         items: {
           type: "object",
-          required: ["machine_id", "type", "summary", "extracted_points", "compared_clauses", "comparison_summary", "recommendation", "action", "confidence"],
+          required: ["machine_id", "type", "summary", "extracted_points", "compared_clauses", "comparison_summary", "recommendation", "action", "confidence", "idle_days"],
           properties: {
             machine_id: { type: "string", enum: fleetIds },
             type: { type: "string", enum: [...LOG_TYPES] },
@@ -406,6 +414,7 @@ export async function analyzeForemanWithClauses(input: {
             recommendation: { type: "string" },
             action: { type: "string", enum: ["offhire", "dispute", "hold_payment", "replace_spec", "move", "keep", "review"] },
             confidence: { type: "number" },
+            idle_days: { type: ["number", "null"] },
           },
         },
       },
@@ -421,9 +430,13 @@ export async function analyzeForemanWithClauses(input: {
       "2) Compare those extracted data points and form inputs directly against the provided signed_clauses (monthly rate, rental period, notice days, delivery & pickup fees, running hours, specification, damage terms). " +
       "3) Cite the exact compared_clauses verbatim from signed_clauses (doc_title, clause number, page, quote). If no clause matches, leave compared_clauses empty and say so. " +
       "4) Write comparison_summary and recommendation in plain, everyday English (no legal or commercial jargon like 'mobilisation', 'demobilisation', 'pro-rated', or 're-hire'), always using the machine's full name and ID (for example, '10 m Scissor Lift (SL-07)'). Also give short spoken confirmations in Hinglish/Hindi (reply_hi) and English (reply_en). " +
-      "5) reply_local: a calm, short spoken reply in the SAME language the foreman used, written in that language's own script so text-to-speech reads it well (Hindi and Hinglish in Devanagari, Tamil in Tamil script, English in English). Keep machine IDs like DG-02 in Latin letters. " +
-      "Form: 'Got it.' + a very short recap of each data point (machine + state, zone + state) + 'Do you want to send a photo?'. Example for Hindi: 'समझ गया। DG-02 बंद, SL-07 तीन दिन से idle, ज़ोन B का काम पूरा। कोई फ़ोटो भेजनी है?'. " +
-      "If an image was sent (image_kind set), do not ask for a photo; instead recap what was read. Never claim a repair, payment or off-hire is done. reply_lang: its BCP-47 code with -IN region (for example ta-IN, hi-IN, en-IN). If there is no speech, use phone_language. " +
+      "5) reply_local: a calm, short spoken reply in the SAME language the foreman used, written in that language's own script so text-to-speech reads it well (Hindi and Hinglish in Devanagari, Tamil in Tamil script, English in English). " +
+      "Form: 'Noted.' and then ONE short, polite instruction asking for the one photo that best settles the money question: prefer the hour meter of a machine reported idle or standing (its meter proves it was not used, which settles the hire bill; scan its QR sticker first; when several are idle or off, choose the one idle for the longest stated period, so 'standing for three days' beats 'off today'); only if nothing is idle, ask for the damage or nameplate of a broken or wrong-spec machine. Call the machine by its everyday name (lift, generator, compressor, boom lift), not its ID. Do not recap the data points; the screen shows them. " +
+      "Hindi example: 'नोट कर लिया। लिफ़्ट का QR स्कैन करके मीटर की फ़ोटो भेज दीजिए।'. If no photo would help, say only 'Noted. Sent to the project manager.' in that language. " +
+      "If an image was sent (image_kind set), do not ask for another photo; confirm in one sentence what was read. Never claim a repair, payment or off-hire is done. " +
+      "reply_local_en: the exact English translation of reply_local (shown as a subtitle). evidence_machine_id: the fleet id of the machine whose photo reply_local asks for, or null. " +
+      "reply_lang: the BCP-47 code of reply_local with -IN region (for example ta-IN, hi-IN, en-IN). If there is no speech, use phone_language. " +
+      "The transcript may come from an on-device Hindi speech model that writes English words and machine IDs in Devanagari, sometimes misspelt ('डीजी ज़ीरो टू' or 'जेन ड ज़ीरो टू' = DG-02, 'सिजर लि' = scissor lift, 'ज़ोन ब' = Zone B). Map them to the fleet. " +
       "6) If image_kind is form_scan, the image is a paper site form (log sheet, delivery challan, breakdown or handover form): read every field (machine, date, hours, meter, status, remarks, signatures) into extracted_points and use it as the foreman input; transcript is the readable text of the form. " +
       "If image_kind is photo, describe only what is visible (damage, nameplate, model, capacity) as data points; do not guess what is not visible. " +
       "7) machine_updates: one entry for EACH machine the foreman mentions, with its own type, data points, compared clauses, recommendation and action. " +
@@ -433,6 +446,7 @@ export async function analyzeForemanWithClauses(input: {
     parts,
   });
   if (data.machine_id && !fleetIds.includes(data.machine_id)) data.machine_id = null;
+  if (data.evidence_machine_id && !fleetIds.includes(data.evidence_machine_id)) data.evidence_machine_id = null;
   data.machine_updates = (data.machine_updates ?? []).filter((u, i, a) => fleetIds.includes(u.machine_id) && a.findIndex((x) => x.machine_id === u.machine_id) === i);
   return { ...data, model };
 }

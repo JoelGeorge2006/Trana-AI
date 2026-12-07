@@ -6,6 +6,10 @@
  */
 
 import { shrink } from "./image";
+import type { Ears } from "./ears";
+
+/** The web app uses the browser's speech recognition; on-device IndicConformer is Android only. */
+export const ears: Ears | null = null;
 
 export const platform = { native: false, name: "web" as const };
 

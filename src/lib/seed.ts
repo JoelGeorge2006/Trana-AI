@@ -273,10 +273,10 @@ export function buildSeed(anchorMs = Date.now()): { [K in keyof Tables]?: Tables
   const fmDInfo = foremanForZone("zone-d");
   const users: User[] = [
     { id: "u-admin", email: "admin@trana.site", name: SITE_MANAGER_NAME, role: "admin", password_hash: hashPassword("trana-admin"), created_at: now },
-    { id: fmBInfo.id, email: "foreman.b@trana.site", name: fmBInfo.name, role: "foreman", zone_id: "zone-b", password_hash: hashPassword("trana-foreman"), created_at: now },
-    { id: fmAInfo.id, email: "foreman.a@trana.site", name: fmAInfo.name, role: "foreman", zone_id: "zone-a", password_hash: hashPassword("trana-foreman"), created_at: now },
-    { id: fmCInfo.id, email: "foreman.c@trana.site", name: fmCInfo.name, role: "foreman", zone_id: "zone-c", password_hash: hashPassword("trana-foreman"), created_at: now },
-    { id: fmDInfo.id, email: "foreman.d@trana.site", name: fmDInfo.name, role: "foreman", zone_id: "zone-d", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmBInfo.id, email: "foreman.b@trana.site", name: fmBInfo.name, name_hi: fmBInfo.name_hi, role: "foreman", zone_id: "zone-b", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmAInfo.id, email: "foreman.a@trana.site", name: fmAInfo.name, name_hi: fmAInfo.name_hi, role: "foreman", zone_id: "zone-a", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmCInfo.id, email: "foreman.c@trana.site", name: fmCInfo.name, name_hi: fmCInfo.name_hi, role: "foreman", zone_id: "zone-c", password_hash: hashPassword("trana-foreman"), created_at: now },
+    { id: fmDInfo.id, email: "foreman.d@trana.site", name: fmDInfo.name, name_hi: fmDInfo.name_hi, role: "foreman", zone_id: "zone-d", password_hash: hashPassword("trana-foreman"), created_at: now },
   ];
 
   // Sample foreman voice logs (labelled model: "sample") so transcripts are inspectable before live recordings arrive.

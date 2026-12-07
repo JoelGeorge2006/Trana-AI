@@ -4,7 +4,7 @@ import { Server } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, getServer, platform, serverEditable, setServer, setToken } from "@/components/companion/platform";
 
-export interface Me { id: string; name: string; email: string; role: string; zone_id?: string | null }
+export interface Me { id: string; name: string; name_hi?: string; email: string; role: string; zone_id?: string | null }
 export type Status = "sending" | "sent" | "lora" | "queued" | "failed";
 
 export function SignIn({ onDone }: { onDone: (u: Me) => void }) {

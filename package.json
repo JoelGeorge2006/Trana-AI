@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "mobile:build": "vite build --config mobile/vite.config.ts && cap sync android && cd android && ./gradlew assembleDebug -q",
+    "mobile:build": "bash scripts/fetch-voice-models.sh && vite build --config mobile/vite.config.ts && cap sync android && cd android && ./gradlew assembleDebug -q",
     "mobile:install": "adb reverse tcp:3000 tcp:3000 && adb install -r android/app/build/outputs/apk/debug/app-debug.apk && adb shell monkey -p ai.trana.companion -c android.intent.category.LAUNCHER 1"
   },
   "dependencies": {
