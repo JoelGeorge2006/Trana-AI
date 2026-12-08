@@ -1,8 +1,9 @@
-# Vercel uses this file instead of .gitignore. Keep private and licensed files out.
+# Vercel uses this file instead of .gitignore. Keep private files out.
+# public/models/scissor-lift.glb is deployed from the licence holder's machine (Sketchfab Standard:
+# use inside the site is allowed); it stays out of the public Git repository (.gitignore).
 .env
 .env.*
 !.env.example
-public/models/scissor-lift.glb
 android
 mobile/dist
 graphify-out
