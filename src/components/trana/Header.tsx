@@ -13,6 +13,11 @@ const NAV = [
   { href: "/documents", label: "Documents" },
 ];
 
+/** Clears the session cookie, then goes to the sign-in page (full reload so no cached data stays on screen). */
+async function logout() {
+  try { await fetch("/api/auth/logout", { method: "POST" }); } finally { window.location.href = "/login"; }
+}
+
 export function Shell({ snap, children }: { snap?: Snapshot | null; children: React.ReactNode }) {
   const path = usePathname();
   const offsetDays = snap ? snap.time_offset_ms / 86_400_000 : 0;
@@ -52,6 +57,10 @@ export function Shell({ snap, children }: { snap?: Snapshot | null; children: Re
               className={cn("rounded-full px-3 py-1.5 text-[13px]", path === "/admin" ? "font-semibold text-ink" : "text-zinc-500 hover:text-ink")}>
               Admin
             </Link>
+            <button type="button" onClick={logout}
+              className="rounded-full px-3 py-1.5 text-[13px] text-zinc-500 hover:text-ink">
+              Log out
+            </button>
           </nav>
         </header>
         {offsetDays !== 0 && (
