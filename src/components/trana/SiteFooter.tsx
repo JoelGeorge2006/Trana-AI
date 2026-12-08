@@ -10,7 +10,7 @@ export function SiteFooter() {
       <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_1.4fr]">
         <div>
           <p className="text-[18px] font-semibold tracking-tight">Trana AI</p>
-          <p className="mt-1 text-[13px] text-white/70">Kaya AI Grand Challenge submission.</p>
+          <p className="mt-1 text-[13px] text-white/70">MCP agent for Kaya&rsquo;s Amber · Kaya AI Grand Challenge submission.</p>
           <ul className="mt-5 space-y-2.5 text-[13px]">
             {SUBMISSION.map((s) => (
               <li key={s.label} className="grid grid-cols-[92px_1fr] gap-3">
@@ -40,7 +40,7 @@ export function SiteFooter() {
           </ul>
         </div>
       </div>
-      <p className="relative border-t border-white/10 px-6 py-3 text-[11px] text-white/50 sm:px-8">Powered by Kaya AI · Amber MCP Agent. Trana AI tracks machines, never people.</p>
+      <p className="relative border-t border-white/10 px-6 py-3 text-[11px] text-white/50 sm:px-8">Built as an MCP agent for Kaya’s Amber · endpoint /api/mcp. Trana AI tracks machines, never people.</p>
     </footer>
   );
 }

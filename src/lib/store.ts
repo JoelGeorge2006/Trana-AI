@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { buildSeed } from "./seed";
+import { buildSeed, demoEmails } from "./seed";
 import type { TableName, Tables } from "./types";
 
 export interface ListOpts {
@@ -142,7 +142,7 @@ class SupabaseStore implements Store {
   }
 }
 
-const g = globalThis as unknown as { __tranaStore?: Store };
+const g = globalThis as unknown as { __tranaStore?: Store; __tranaDemoMail?: boolean };
 
 export function getStore(): Store {
   if (g.__tranaStore) return g.__tranaStore;
@@ -161,5 +161,10 @@ export async function ensureSeeded() {
   if (s.kind === "memory") return s;
   const site = await s.get("sites", "site-1");
   if (!site) await s.reset(Date.now(), true);
+  else if (!g.__tranaDemoMail) {
+    // Sites seeded before the demo emails existed get them once; insert skips ids already there.
+    for (const e of demoEmails()) await s.insert("emails", e);
+  }
+  g.__tranaDemoMail = true;
   return s;
 }

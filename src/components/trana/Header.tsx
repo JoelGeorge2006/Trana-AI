@@ -26,7 +26,7 @@ export function Shell({ snap, children }: { snap?: Snapshot | null; children: Re
             <Image src="/logo.jpg" alt="" width={32} height={32} className="rounded-[10px]" priority />
             <span className="text-[16px] font-semibold tracking-tight">Trana AI</span>
           </Link>
-          <span className="text-[12px] text-zinc-500">Powered by <span className="font-medium text-zinc-700">Kaya AI</span> · Amber MCP Agent</span>
+          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 text-[12px] text-zinc-600 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]">MCP agent for <span className="font-semibold text-ink">Kaya&rsquo;s Amber</span></span>
           <nav className="order-last -mx-1 flex w-full items-center gap-1.5 overflow-x-auto px-1 py-1 sm:order-none sm:mx-0 sm:ml-auto sm:w-auto" aria-label="Main">
             {NAV.map((n) => {
               const active = n.href === "/" ? path === "/" : path.startsWith(n.href);

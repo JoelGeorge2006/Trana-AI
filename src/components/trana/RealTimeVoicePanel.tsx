@@ -5,6 +5,27 @@ import { cn } from "@/lib/utils";
 import { fmtDateTime } from "@/lib/util";
 import type { Snapshot } from "./client";
 
+type LogLike = { id: string; audio_blob_id: string | null };
+
+/** Where a voice log's audio plays from: the foreman's own recording, or (for the 10 seeded sample logs) a demo clip. */
+export function voiceAudio(l: LogLike): { src: string; demo: boolean } | null {
+  if (l.audio_blob_id) return { src: `/api/blobs/${l.audio_blob_id}`, demo: false };
+  if (/^vl-s\d+$/.test(l.id)) return { src: `/audio/demo/${l.id}.m4a`, demo: true };
+  return null;
+}
+
+/** Audio player for a voice log. Demo clips are labelled so nobody mistakes them for a real foreman. */
+export function VoiceClip({ log, className }: { log: LogLike; className?: string }) {
+  const a = voiceAudio(log);
+  if (!a) return null;
+  return (
+    <div className={cn("mt-2", className)}>
+      <audio controls preload="metadata" src={a.src} className="h-8 w-full" />
+      {a.demo && <p className="mt-1 text-[10.5px] text-zinc-400">Demo audio: synthesised voice reading the sample transcript.</p>}
+    </div>
+  );
+}
+
 export interface ExplorerState {
   zoneId: string | null;
   machineHubOpen: boolean;
@@ -150,10 +171,8 @@ export function RealTimeVoicePanel({
                     </a>
                   )}
 
-                  {l.audio_blob_id ? (
-                    <div className="mt-2">
-                      <audio controls preload="metadata" src={`/api/blobs/${l.audio_blob_id}`} className="h-8 w-full" />
-                    </div>
+                  {voiceAudio(l) ? (
+                    <VoiceClip log={l} />
                   ) : (
                     <div className="mt-2 flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-[11px] text-zinc-500 shadow-[0_0_0_1px_oklch(0_0_0/0.04)]">
                       <Volume2 className="size-3.5 text-[#b45309]" />

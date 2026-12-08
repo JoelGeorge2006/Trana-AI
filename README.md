@@ -4,7 +4,9 @@
 
 # Trana AI
 
-### Voice-first rental equipment intelligence for Indian construction sites
+### An MCP agent for Kaya's Amber
+
+**Voice-first rental equipment intelligence for Indian construction sites**
 
 *The foreman speaks. The signed contract sets the rules. Trana AI tells the project manager what to off-hire, move, keep, hold or dispute, and cites the clause.*
 
@@ -133,6 +135,8 @@ Android build variable: `VITE_TRANA_SERVER` sets the default server address in t
 ---
 
 ## 3. What Trana AI does
+
+Trana AI is built as an **MCP agent for Kaya's Amber**. Amber, Kaya AI's procurement agent, connects to `/api/mcp` and calls Trana AI's six tools to get off-hire, move and dispute decisions with confidence scores and cited contract clauses. The website and phone app produce the evidence those tools return.
 
 The **website is for the project manager**. The **phone app is for the foreman**. The project manager does not need the phone app.
 

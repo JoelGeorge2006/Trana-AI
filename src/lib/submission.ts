@@ -2,6 +2,7 @@
 export const REPO_URL = "https://github.com/JoelGeorge2006/Trana-AI/tree/trana-ai-fleet-mvp-849e6358";
 
 export const SUBMISSION: { label: string; value: string; href?: string; pending?: boolean }[] = [
+  { label: "What it is", value: "An MCP agent for Kaya's Amber. Amber calls six Trana AI tools at /api/mcp." },
   { label: "Track", value: "Track 02 · Contextual Intelligence." },
   { label: "Challenge", value: "Sites pay rent for idle machines. Trana AI decides when to off-hire, move or keep each one." },
   { label: "Division", value: "Student." },
