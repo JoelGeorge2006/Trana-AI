@@ -37,7 +37,7 @@
 
 ## Contents
 
-- ⭐ [How the AI works: MCP, extraction and confidence](#-how-the-ai-works-mcp-extraction-and-confidence)
+-  [How the AI works: MCP, extraction and confidence](#-how-the-ai-works-mcp-extraction-and-confidence)
 1. [Quick start](#1-quick-start)
 2. [Environment variables and API keys](#2-environment-variables-and-api-keys)
 3. [What Trana AI does](#3-what-trana-ai-does)
