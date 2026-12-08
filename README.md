@@ -59,7 +59,7 @@
 
 ---
 
-## ⭐ How the AI works: MCP, extraction and confidence
+## How the AI works: MCP, extraction and confidence
 
 > **Read this first.** Trana AI is an **MCP agent for Kaya's Amber**. Language models read messy input: speech, scanned forms, photos and contracts. **Fixed rules** do the money arithmetic. **Every answer** carries a confidence score and the evidence it is based on. Anything below **0.80** goes to a person.
 
