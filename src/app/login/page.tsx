@@ -5,7 +5,6 @@ import { BRAND_ART } from "@/lib/brand";
 export const metadata = { title: "Sign in · Trana AI" };
 
 export default function LoginPage() {
-  const demo = process.env.NODE_ENV !== "production" || process.env.SHOW_DEMO_ACCOUNTS === "1";
   return (
     <main className="relative grid min-h-dvh place-items-center overflow-hidden px-4 py-8">
       <div className="absolute inset-0 -z-10 scale-110 bg-cover bg-bottom blur-[6px] brightness-90" style={{ backgroundImage: "url(/halftone-taj.jpg)" }} aria-hidden />
@@ -15,7 +14,7 @@ export default function LoginPage() {
         <div className="flex flex-col px-6 py-8 sm:px-10">
           <p className="text-[15px] text-zinc-800">Login to</p>
           <h1 className="font-serif-head mt-1 text-[44px] leading-[1.05] text-zinc-900 sm:text-[50px]">Every Machine,<br />Every Rupee</h1>
-          <Suspense><LoginForm demo={demo} /></Suspense>
+          <Suspense><LoginForm /></Suspense>
           <div className="mt-auto flex items-center gap-3 pt-10">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="" className="size-10 rounded-xl" />
