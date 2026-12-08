@@ -29,7 +29,7 @@
 
 **Pitch deck:** [trana-pitch-deck.pdf](public/trana-pitch-deck.pdf) · [on the live site](https://trana-ai-beige.vercel.app/trana-pitch-deck.pdf)
 
-**Live:** [trana-ai-beige.vercel.app](https://trana-ai-beige.vercel.app) · Foreman web app: [/app](https://trana-ai-beige.vercel.app/app) · MCP: `https://trana-ai-beige.vercel.app/api/mcp`
+**Live:** [trana-ai-beige.vercel.app](https://trana-ai-beige.vercel.app/login) · Foreman web app: [/app](https://trana-ai-beige.vercel.app/app) · MCP: `https://trana-ai-beige.vercel.app/api/mcp`
 
 </div>
 
