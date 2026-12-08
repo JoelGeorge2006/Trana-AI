@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.jpg" alt="Trana AI" width="120"/>
+<img src="public/logo.png" alt="Trana AI" width="120"/>
 
 # Trana AI
 

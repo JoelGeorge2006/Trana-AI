@@ -123,7 +123,7 @@ export function VoiceCopilot({ snap, onOpen, onRefresh }: { snap: Snapshot; onOp
   return (
     <section className="card flex h-full min-h-[680px] flex-col rounded-[24px] p-4">
       <div className="flex items-center gap-2.5">
-        <Image src="/logo.jpg" alt="" width={34} height={34} className="rounded-full" />
+        <Image src="/logo.png" alt="" width={34} height={34} className="rounded-[10px]" />
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] leading-tight font-semibold">Trana Copilot</h2>
           <p className="flex items-center gap-1.5 text-[11.5px] text-zinc-500">

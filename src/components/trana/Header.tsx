@@ -23,7 +23,7 @@ export function Shell({ snap, children }: { snap?: Snapshot | null; children: Re
       <div className="app-frame mx-auto w-full max-w-[1440px] rounded-[28px] p-3 sm:rounded-[34px] sm:p-5">
         <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href="/" className="flex items-center gap-2.5">
-            <Image src="/logo.jpg" alt="" width={32} height={32} className="rounded-[10px]" priority />
+            <Image src="/logo.png" alt="" width={32} height={32} className="rounded-[10px]" priority />
             <span className="text-[16px] font-semibold tracking-tight">Trana AI</span>
           </Link>
           <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 text-[12px] text-zinc-600 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]">MCP agent for <span className="font-semibold text-ink">Kaya&rsquo;s Amber</span></span>

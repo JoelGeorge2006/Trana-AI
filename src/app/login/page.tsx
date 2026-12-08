@@ -18,7 +18,7 @@ export default function LoginPage() {
           <Suspense><LoginForm demo={demo} /></Suspense>
           <div className="mt-auto flex items-center gap-3 pt-10">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.jpg" alt="" className="size-10 rounded-xl" />
+            <img src="/logo.png" alt="" className="size-10 rounded-xl" />
             <span className="text-[24px] font-semibold tracking-tight text-zinc-900">Trana AI</span>
             <span className="font-serif-head ml-1 max-w-[190px] text-[13px] leading-tight text-zinc-700">Rental intelligence for construction sites. Powered by Kaya AI.</span>
           </div>
