@@ -15,7 +15,7 @@ export default function LoginPage() {
           <div className="mb-6 flex items-center gap-2 text-[12px] text-zinc-600">
             <span>MCP agent for</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/kaya-ai.png" alt="Kaya AI" className="h-[18px] w-auto" />
+            <img src="/brand/kaya-ai.png" alt="Kaya AI" className="mix-blend-multiply h-[18px] w-auto" />
             <span>Amber</span>
           </div>
           <p className="text-[15px] text-zinc-800">Login to</p>
@@ -28,7 +28,7 @@ export default function LoginPage() {
             <span className="ml-auto flex flex-col items-end gap-1 text-[11px] text-zinc-500">
               Powered by
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/kaya-ai.png" alt="Kaya AI" className="h-6 w-auto" />
+              <img src="/brand/kaya-ai.png" alt="Kaya AI" className="mix-blend-multiply h-6 w-auto" />
             </span>
           </div>
         </div>
