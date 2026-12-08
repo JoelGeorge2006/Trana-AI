@@ -27,6 +27,7 @@
 **Team Southside Devs:** Joel George · Aaron Gladly Joseph · Sidharth P Nair<br/>
 **College:** Vellore Institute of Technology, Vellore
 
+**Demo video:** [Watch on YouTube](https://www.youtube.com/watch?v=85c-nLI1NVI)<br/>
 **Pitch deck:** [trana-pitch-deck.pdf](public/trana-pitch-deck.pdf) · [on the live site](https://trana-ai-beige.vercel.app/trana-pitch-deck.pdf)
 
 **Live:** [trana-ai-beige.vercel.app](https://trana-ai-beige.vercel.app/login) · Foreman web app: [/app](https://trana-ai-beige.vercel.app/app) · MCP: `https://trana-ai-beige.vercel.app/api/mcp`
