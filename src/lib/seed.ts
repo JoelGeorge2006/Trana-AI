@@ -6,7 +6,7 @@
  */
 import { foremanForZone, SITE_MANAGER_NAME } from "./foremen";
 import type {
-  Contract, ContractField, DocClause, DocRecord, Invoice, InvoiceLine, McpCall, User, Machine, MachineType, Recommendation, ScheduleActivity, Site, Tables, Vendor, VoiceLog, Zone,
+  Contract, ContractField, DocClause, DocRecord, Email, Invoice, InvoiceLine, McpCall, User, Machine, MachineType, Recommendation, ScheduleActivity, Site, Tables, Vendor, VoiceLog, Zone,
 } from "./types";
 import { simHoursBetween } from "./sim";
 import { hashPassword } from "./password";
@@ -423,8 +423,67 @@ export function buildSeed(anchorMs = Date.now()): { [K in keyof Tables]?: Tables
   ];
 
   return {
-    sites: [site], zones: geo.zones, vendors: VENDORS, machines, contracts, schedule, invoices, events, users, voice_logs, documents, clauses, recommendations, mcp_calls,
+    sites: [site], zones: geo.zones, vendors: VENDORS, machines, contracts, schedule, invoices, events, users, voice_logs, documents, clauses, recommendations, mcp_calls, emails: demoEmails(anchorMs),
   };
 }
 
 export const SAMPLE_SCHEDULE_HEADER = "row,activity_id,activity,zone,equipment_type,qty,start,finish,float_days,slip_days,assigned";
+
+/**
+ * Three demo emails so judges can see the mail flow before any live report arrives.
+ * Each is labelled "demo" in drafted_by and caution, uses sample vendors on the reserved .example domain,
+ * and quotes only figures that exist in the sample contracts (HA-SL07, HA-LT01, HA-BL02).
+ */
+export function demoEmails(anchorMs = Date.now()): Email[] {
+  const at = (h: number) => iso(anchorMs - h * 3600_000);
+  const sign = "Plant Desk, Sample Site (sent via Trana AI, MCP agent for Kaya Amber)";
+  const fmB = foremanForZone("zone-b"), fmD = foremanForZone("zone-d"), fmC = foremanForZone("zone-c");
+  return [
+    {
+      id: "em-demo-1", kind: "offhire", machine_id: "SL-07", decision_key: "offhire:SL-07:demo",
+      to: VENDORS[0].email, subject: "Off-hire notice — SL-07 (HA-SL07)",
+      body: [
+        `Dear ${VENDORS[0].name} hire desk,`, ``,
+        `Please treat this email as written notice of off-hire for SL-07 (Scissor lift, 10 m class) under Hire Agreement HA-SL07, clause 6.1.`, ``,
+        `Clause 6.1 requires 2 days' written notice. Hire charges continue until the notice period ends; we ask you to collect the machine on the day it ends so the next 28-day Hire Period (clause 4.2) does not start.`, ``,
+        `Our foreman ${fmB.name} reported by voice that SL-07 finished its Level 2 work and is no longer needed this week. The usage log is attached.`, ``,
+        `Please confirm the collection date.`, ``, sign,
+      ].join("\n"),
+      attachment_name: "SL-07-usage-log.csv",
+      attachment_csv: "date,machine,status,source\n" + [3, 2, 1].map((d) => `${iso(anchorMs - d * 86_400_000).slice(0, 10)},SL-07,idle,foreman voice log`).join("\n"),
+      status: "draft", trigger: "agent", drafted_by: "Amber via Trana MCP (demo)",
+      caution: "Demo email for judges: sample vendor, sample site. Approving it will not reach a real company.",
+      created_at: at(0.5),
+    },
+    {
+      id: "em-demo-2", kind: "offhire", machine_id: "LT-01", decision_key: "offhire:LT-01:demo",
+      to: VENDORS[0].email, subject: "Off-hire notice — LT-01 (HA-LT01)",
+      body: [
+        `Dear ${VENDORS[0].name} hire desk,`, ``,
+        `Please treat this email as written notice of off-hire for LT-01 (Lighting tower, 4 × 1000 W) under Hire Agreement HA-LT01, clause 6.1 (1 day's written notice).`, ``,
+        `Our Zone D foreman ${fmD.name} reported that LT-01 is parked in the yard because the night pour has moved out. Delivery and pickup charges of ₹4,000 in total apply under clause 7.1.`, ``,
+        `Please collect the tower at the end of the notice period and confirm.`, ``, sign,
+      ].join("\n"),
+      attachment_name: "LT-01-usage-log.csv",
+      attachment_csv: "date,machine,status,source\n" + [2, 1].map((d) => `${iso(anchorMs - d * 86_400_000).slice(0, 10)},LT-01,idle,foreman voice log`).join("\n"),
+      status: "sent", trigger: "button", drafted_by: "Amber via Trana MCP (demo)",
+      caution: "Demo email for judges: sample vendor, sample site.",
+      created_at: at(26), sent_at: at(25.5),
+    },
+    {
+      id: "em-demo-3", kind: "complaint", machine_id: "BL-02",
+      to: VENDORS[1].email, subject: "Service request — BL-02 hydraulic leak (HA-BL02)",
+      body: [
+        `Dear ${VENDORS[1].name} service desk,`, ``,
+        `Our Zone C foreman ${fmC.name} reported a small hydraulic oil leak under the turntable of BL-02 (Articulating boom lift, 16 m class, Hire Agreement HA-BL02) during the pre-start check. The machine is tagged out and not in use.`, ``,
+        `BL-02 is needed for atrium glazing. Please send a technician or a replacement machine, and confirm that hire charges are paused while the machine cannot be used.`, ``,
+        `The foreman's report is attached.`, ``, sign,
+      ].join("\n"),
+      attachment_name: "BL-02-issue-report.csv",
+      attachment_csv: `date,machine,issue,reported_by\n${iso(anchorMs).slice(0, 10)},BL-02,hydraulic leak under turntable,${fmC.name}`,
+      status: "draft", trigger: "issue", drafted_by: "Amber via Trana MCP (demo)",
+      caution: "Demo email for judges: sample vendor, sample site. Approving it will not reach a real company.",
+      created_at: at(2),
+    },
+  ];
+}

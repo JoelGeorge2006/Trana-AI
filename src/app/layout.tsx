@@ -8,8 +8,8 @@ const serif = EB_Garamond({ variable: "--font-garamond", subsets: ["latin"], dis
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Trana AI",
-  description: "Trana AI tells construction sites when to off-hire, move or keep each rented machine, and which invoice lines to dispute.",
+  title: "Trana AI · MCP agent for Kaya's Amber",
+  description: "Trana AI is an MCP agent for Kaya's Amber. It tells construction sites when to off-hire, move or keep each rented machine, and which invoice lines to dispute.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

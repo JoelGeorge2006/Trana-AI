@@ -19,7 +19,7 @@ export default function About() {
       <main className="app-frame mx-auto w-full max-w-[920px] rounded-[28px] p-6 sm:rounded-[34px] sm:p-10">
         <Link href="/" className="text-[13px] text-zinc-500 hover:text-ink">← Back to the dashboard</Link>
         <h1 className="mt-4 text-[32px] leading-tight font-semibold tracking-tight">Trana AI</h1>
-        <p className="mt-2 text-[15px] text-zinc-600">Rental equipment intelligence for construction sites. Submission notes for the Kaya AI Grand Challenge.</p>
+        <p className="mt-2 text-[15px] text-zinc-600">An MCP agent for Kaya&rsquo;s Amber. Amber calls Trana AI over MCP to learn which rented machines to off-hire, move or keep, and which invoice lines to dispute, each answer citing the signed contract clause. Submission notes for the Kaya AI Grand Challenge.</p>
 
         <h2 className="mt-10 text-[17px] font-semibold">Submission</h2>
         <ul className="mt-3 divide-y divide-black/[0.06] rounded-2xl bg-white shadow-[var(--shadow-card)]">
@@ -55,7 +55,7 @@ export default function About() {
           <li>Run <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">docker compose up --build</code> or <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">npm run dev</code> and sign in on <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">/login</code>.</li>
           <li>Set <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">GEMINI_API_KEY</code> for document clause extraction, foreman voice analysis, photo reading, and translation.</li>
         </ol>
-        <p className="mt-10 text-[12px] text-zinc-500">Powered by Kaya AI · Amber MCP Agent. Sample vendors, contracts and invoices are test data and are marked “sample”.</p>
+        <p className="mt-10 text-[12px] text-zinc-500">Trana AI is an MCP agent for Kaya’s Amber. Sample vendors, contracts and invoices are test data and are marked “sample”.</p>
       </main>
     </div>
   );

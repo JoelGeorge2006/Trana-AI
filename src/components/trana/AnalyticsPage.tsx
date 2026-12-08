@@ -6,7 +6,7 @@ import { foremanForZone } from "@/lib/foremen";
 import { fmtDateTime, inrCompact, inrRangeCompact } from "@/lib/util";
 import { useSnapshot } from "./client";
 import { Shell } from "./Header";
-import { EMPTY_EXPLORER, LOG_LABEL, RealTimeVoicePanel, type ExplorerState } from "./RealTimeVoicePanel";
+import { EMPTY_EXPLORER, LOG_LABEL, RealTimeVoicePanel, VoiceClip, type ExplorerState } from "./RealTimeVoicePanel";
 
 const ContextGraph = dynamic(() => import("./ContextGraph").then((m) => m.ContextGraph), {
   ssr: false,
@@ -312,7 +312,7 @@ export function AnalyticsPage() {
                           <span className="font-semibold text-[#b45309]">{LOG_LABEL[l.type] ?? l.type}{l.machine_id ? ` · ${l.machine_id}` : ""}</span>
                           <span className="text-zinc-400">{fmtDateTime(l.created_at)}</span>
                         </div>
-                        {l.audio_blob_id && <audio controls preload="none" src={`/api/blobs/${l.audio_blob_id}`} className="mt-2 h-8 w-full" />}
+                        <VoiceClip log={l} />
                         {l.status === "processing" && <p className="mt-1.5 text-[12.5px] text-zinc-500">Transcribing audio…</p>}
                         {l.status === "failed" && <p className="mt-1.5 text-[12.5px] text-red-600">Transcription failed: {l.error}</p>}
                         {l.status === "done" && (
