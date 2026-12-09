@@ -1,5 +1,5 @@
 /** Submission facts for the Kaya AI Grand Challenge. Placeholders are marked; never invent them. */
-export const REPO_URL = "https://github.com/JoelGeorge2006/Trana-AI/tree/trana-ai-fleet-mvp-849e6358";
+export const REPO_URL = "https://github.com/JoelGeorge2006/Trana-AI";
 
 export const SUBMISSION: { label: string; value: string; href?: string; pending?: boolean }[] = [
   { label: "What it is", value: "An MCP agent for Kaya's Amber. Amber calls six Trana AI tools at /api/mcp." },
