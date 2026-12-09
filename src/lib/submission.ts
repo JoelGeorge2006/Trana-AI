@@ -8,7 +8,7 @@ export const SUBMISSION: { label: string; value: string; href?: string; pending?
   { label: "Division", value: "Student." },
   { label: "Live app", value: "trana-ai-beige.vercel.app (sign in as admin@trana.site / trana-admin).", href: "https://trana-ai-beige.vercel.app" },
   { label: "Code", value: "GitHub repository. The README explains setup and how to run the agent.", href: REPO_URL },
-  { label: "Demo video", value: "To be added. Up to 5 minutes, one realistic case from start to finish.", pending: true },
+  { label: "Demo video", value: "Watch the Trana AI demo on YouTube.", href: "https://www.youtube.com/watch?v=85c-nLI1NVI" },
   { label: "Pitch deck", value: "Trana AI pitch deck (PDF).", href: "/trana-pitch-deck.pdf" },
   { label: "Team", value: "Southside Devs: Joel George, Aaron Gladly Joseph, Sidharth P Nair." },
   { label: "College", value: "Vellore Institute of Technology, Vellore." },

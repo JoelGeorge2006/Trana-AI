@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { inrCompact, inrRangeCompact } from "@/lib/util";
+import { TYPE_LABEL } from "@/lib/types";
 import { useNow, useSnapshot, type Snapshot } from "./client";
 import { Shell } from "./Header";
 import { FleetGrid } from "./FleetGrid";
@@ -86,9 +87,8 @@ export function Dashboard() {
                 ))}
               </div>
               {live.map((x) => (
-                <button key={x.id} onClick={() => setStageId(x.id)} className={x.id === m.id ? "rounded-full bg-ink px-3 py-1 text-[12px] font-medium text-white" : "rounded-full px-3 py-1 text-[12px] text-zinc-600 hover:text-ink"}>{x.id}</button>
+                <button key={x.id} onClick={() => setStageId(x.id)} className={x.id === m.id ? "rounded-full bg-ink px-3 py-1 text-[12px] font-medium text-white" : "rounded-full px-3 py-1 text-[12px] text-zinc-600 hover:text-ink"} title={x.id}>{x.type === "dg_set" ? "Generator" : TYPE_LABEL[x.type]}</button>
               ))}
-              <button onClick={() => open(m.id)} className="ml-2 rounded-full bg-white px-3 py-1 text-[12px] font-medium shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]">Open evidence</button>
             </div>
           </div>
           {view === "3d" ? (

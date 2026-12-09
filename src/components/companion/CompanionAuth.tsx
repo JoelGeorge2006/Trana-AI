@@ -71,7 +71,7 @@ export function SignIn({ onDone }: { onDone: (u: Me) => void }) {
       <div className="rise">
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- bundled Vite icon / static logo */}
-          <img src={platform.native ? "./icon-192.png" : "/logo.jpg"} alt="" className="size-11 rounded-xl object-cover" />
+          <img src={platform.native ? "./icon-192.png" : "/logo.png"} alt="" className="size-11 rounded-xl object-cover" />
           <div><p className="text-xl font-semibold tracking-tight">Trana</p><p className="text-[13px] text-black/55">For site foremen</p></div>
         </div>
         <h1 className="mt-8 text-[28px] leading-tight font-semibold tracking-tight">Sign in to report machine updates.</h1>

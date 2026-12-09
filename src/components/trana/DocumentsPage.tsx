@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Sparkles } from "lucide-react";
+import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { inr } from "@/lib/util";
 import { useSnapshot } from "./client";
@@ -41,7 +41,7 @@ export function DocumentsPage() {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? "Analysis failed");
-      setFeedMsg(`Important clauses fed into Gemini (${j.recommendation?.model ?? "gemini-3.8-flash"}) — recommendation ready.`);
+      setFeedMsg("Important clauses fed into Trana Engine. Recommendation ready.");
       refresh();
     } catch (e) {
       setFeedMsg((e as Error).message);
@@ -84,7 +84,7 @@ export function DocumentsPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[26px] leading-tight font-semibold tracking-tight">Documents</h1>
-          <p className="text-[13px] text-zinc-500">Upload rental files, search documents, and extract key clauses into Gemini recommendations.</p>
+          <p className="text-[13px] text-zinc-500">Upload rental files, search documents, and extract key clauses into Trana Engine recommendations.</p>
         </div>
         <div className="relative w-full sm:w-80">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400" />
@@ -119,7 +119,7 @@ export function DocumentsPage() {
                 {hits
                   ? `Showing matching clauses for "${clauseQuery}"`
                   : cur
-                    ? `${allDocClauses.length} clauses extracted · ${matchingRecs.length > 0 || cur.fed_to_gemini ? "Linked to Gemini recommendations" : "Ready to compare with foreman inputs"}`
+                    ? `${allDocClauses.length} clauses extracted · ${matchingRecs.length > 0 || cur.fed_to_gemini ? "Linked to Trana Engine recommendations" : "Ready to compare with foreman inputs"}`
                     : "Choose a file on the left to inspect clauses."}
               </p>
             </div>
@@ -141,8 +141,9 @@ export function DocumentsPage() {
                   onClick={() => void feedToGemini(cur.id)}
                   className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-[12.5px] font-semibold text-ink shadow-[var(--shadow-border)] disabled:opacity-50"
                 >
-                  <Sparkles className="size-3.5" />
-                  {feeding ? "Feeding Gemini…" : "Feed clauses to Gemini"}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/brand/trana-mark.png" alt="" className="size-4" />
+                  {feeding ? "Feeding Trana Engine…" : "Feed clauses to Trana Engine"}
                 </button>
               )}
             </div>
@@ -181,8 +182,9 @@ export function DocumentsPage() {
                 <div className="rounded-2xl bg-zinc-50 p-4 ring-1 ring-black/[0.06]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#b45309]">
-                      <Sparkles className="size-3.5" />
-                      Gemini recommendation generated from these clauses
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/brand/trana-mark.png" alt="" className="size-3.5" />
+                      Trana Engine recommendation generated from these clauses
                     </span>
                     <Link href="/chat" className="text-[12px] font-medium text-ink underline-offset-2 hover:underline">
                       View in Chat →
@@ -194,7 +196,7 @@ export function DocumentsPage() {
               )}
 
               {cur.status === "failed" && <p className="text-[13px] text-red-600">Could not read this document: {cur.error}</p>}
-              {cur.status === "processing" && <p className="text-[13px] text-amber-700">Extracting important clauses and sending to Gemini…</p>}
+              {cur.status === "processing" && <p className="text-[13px] text-amber-700">Extracting important clauses and sending to Trana Engine…</p>}
             </div>
           )}
 

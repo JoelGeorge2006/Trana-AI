@@ -1,8 +1,8 @@
 /* Trana AI companion service worker.
  * Network first for everything; the last good copy is kept so the tap-only
  * cards still open with poor signal on site. Also handles alert taps. */
-const CACHE = "trana-v1";
-const SHELL = ["/app", "/logo.jpg", "/icons/icon-192.png"];
+const CACHE = "trana-v2";
+const SHELL = ["/app", "/logo.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,7 +15,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  const keep = req.mode === "navigate" || url.pathname === "/api/state" || url.pathname.startsWith("/_next/static") || url.pathname.startsWith("/icons") || url.pathname === "/logo.jpg";
+  const keep = req.mode === "navigate" || url.pathname === "/api/state" || url.pathname.startsWith("/_next/static") || url.pathname.startsWith("/icons") || url.pathname === "/logo.png";
   if (!keep) return;
   e.respondWith(
     fetch(req)
