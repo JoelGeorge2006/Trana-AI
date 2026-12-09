@@ -8,7 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "mobile:build": "bash scripts/fetch-voice-models.sh && vite build --config mobile/vite.config.ts && cap sync android && cd android && ./gradlew assembleDebug -q",
-    "mobile:install": "adb reverse tcp:3000 tcp:3000 && adb install -r android/app/build/outputs/apk/debug/app-debug.apk && adb shell monkey -p ai.trana.companion -c android.intent.category.LAUNCHER 1"
+    "mobile:install": "adb reverse tcp:3000 tcp:3000 && adb install -r android/app/build/outputs/apk/debug/app-debug.apk && adb shell monkey -p ai.trana.companion -c android.intent.category.LAUNCHER 1",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "measure:ai": "tsx scripts/measure-ai.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -56,7 +59,9 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.19.2",
     "typescript": "^5",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "^3.2.4"
   }
 }

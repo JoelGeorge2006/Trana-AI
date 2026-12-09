@@ -27,7 +27,7 @@ flowchart LR
   GUARD --> DB
   DB --> ENG["engine.ts<br/>deterministic rules: ₹, dates, hire periods"]
   ENG --> CONF["Confidence = min(evidence)<br/>needs_review if < 0.80"]
-  CONF --> MCP["POST api/mcp<br/>6 tools, JSON-RPC 2.0"]
+  CONF --> MCP["POST api/mcp<br/>8 tools, JSON-RPC 2.0"]
   MCP <--> AMBER["Kaya Amber"]
   CONF --> UI["Dashboard · Mail drafts · spoken reply"]
 ```
@@ -43,7 +43,7 @@ flowchart LR
 | Server instructions | Sent in the `initialize` reply. They tell Amber which tool to call when, and to **respect `needs_review=true`**. |
 | Audit trail | Every `tools/call` is saved to `mcp_calls` with the caller (`x-mcp-caller`), arguments, response and time taken. It is shown live in the dashboard. |
 
-**The six tools Amber can call**
+**The eight tools Amber can call** (seven read; only `approve_action` writes)
 
 | Tool | Amber asks | Trana AI answers with |
 |---|---|---|
@@ -53,6 +53,10 @@ flowchart LR
 | `audit_invoice` | "Can I pay INV-881?" | line-by-line findings, disputed total, dispute draft (not sent) |
 | `get_machine` | "Tell me everything about SL-07" | status, idle time, notice deadline, contract terms with clause quotes, voice logs |
 | `search_clauses` | "What does the contract say about notice?" | document, clause number, page, verbatim text |
+| `explain` | "Why should I return SL-07?" | every step behind one decision: confidence breakdown, contract terms (with quote verification), foreman inputs, rupee arithmetic, models used, human status |
+| `approve_action` | "PM-01 approves this." | **the only tool that writes.** Needs `Authorization: Bearer <MCP_WRITE_TOKEN>` and a role id (`PM-01`), never a name. Records approval or dismissal; never sends an email |
+
+Write errors are plain text that starts with a code, so an agent can react: `WRITE_DISABLED`, `WRITE_DENIED`, `BAD_ROLE`, `NOT_FOUND`, `NOT_OPEN`. Read tools stay open so any MCP client can try Trana AI without credentials.
 
 **Every tool returns the same envelope**, as both `structuredContent` and a text copy:
 
@@ -87,7 +91,7 @@ All Gemini calls go through one helper, `callJSON` ([`src/lib/llm.ts`](../src/li
 
 | Extractor | Model | Input | Structured output |
 |---|---|---|---|
-| `analyzeForemanWithClauses` | gemini-3.5-flash-lite (about 1 s; a person is waiting for the spoken reply) | audio, text, form fields, scanned form or photo, fleet list, up to 80 ranked clauses | transcript, language, `translation_en`, `extracted_points[]`, `compared_clauses[]` (verbatim), recommendation, `action` (enum of 7), `confidence`, **`machine_updates[]`** (one entry per machine mentioned), reply in the foreman's own language and script |
+| `analyzeForemanWithClauses` | gemini-3.5-flash-lite (the faster model, because a person is waiting for the spoken reply; median 5.6 s measured) | audio, text, form fields, scanned form or photo, fleet list, up to 80 ranked clauses | transcript, language, `translation_en`, `extracted_points[]`, `compared_clauses[]` (verbatim), recommendation, `action` (enum of 7), `confidence`, **`machine_updates[]`** (one entry per machine mentioned), reply in the foreman's own language and script |
 | `extractContract` | gemini-3.8-flash | contract PDF or text | 7 terms (`rate_per_cycle`, `cycle_days`, `min_hire_days`, `notice_days`, `mob_demob`, `hour_cap`, `extra_hour_rate`), each with value, unit, clause, **verbatim quote** and confidence |
 | `splitClauses` | gemini-3.8-flash | any document | numbered clauses with heading, page and topic |
 | `extractInvoice` / `extractSchedule` | gemini-3.8-flash | invoice or programme export | lines and activities, limited to real fleet IDs and zones |
@@ -149,3 +153,24 @@ needs_review        = decision.confidence < 0.80        // CONFIDENCE_THRESHOLD,
 
 **Why this split:** language models are good at reading messy human input and bad at arithmetic. Trana AI uses them only where they are strong, checks their output against the source, and does every rupee calculation with code that can be tested.
 
+
+### F. Cost and speed (measured)
+
+Measured on 9 Dec 2026 with [`scripts/measure-ai.ts`](../scripts/measure-ai.ts): live Gemini API calls on the sample site, 3 runs of 10 foreman reports, 3 voice clips, 3 contracts and 1 email draft each. Raw calls are in [`ai-cost-latency.json`](ai-cost-latency.json). Prices are the paid Standard tier in `src/lib/llm.ts` (the free tier costs $0 with rate limits).
+
+<p align="center"><img alt="One foreman report: $0.0044, 5.6 s median" src="assets/cost-receipt.jpg" width="420"></p>
+
+| Task | Model | Median / p90 time | Avg cost per call | Successful calls |
+|---|---|---|---|---|
+| Foreman report → data points → clauses → recommendation | gemini-3.5-flash-lite | 5.6 s / 10.3 s | $0.0044 | 13 |
+| Voice clip transcription (server path) | gemini-3.5-flash-lite | 4.7 s / 5.7 s | $0.0004 | 7 |
+| Contract term extraction | gemini-3.5-flash-lite (fallback) | 4.0 s / 10.9 s | $0.0015 | 3 |
+| Vendor email draft | gemini-3.5-flash-lite (fallback) | 6.4 s | $0.0004 | 2 |
+| Rupee rules for the whole site (18 machines, 3 invoices) | none: `engine.ts` | 3 ms / 4 ms | $0 | 30 |
+| Hindi speech-to-text | AI4Bharat IndicConformer, on the phone | on device | $0 | n/a |
+
+**What this means:** one spoken report costs about **$0.0044**. A site with 4 foremen sending 10 reports a day would spend about **$5 a month** on Gemini (4 × 10 × 30 × $0.0044).
+
+**Read honestly:** the samples are small. On the measurement day Gemini returned `503 high demand` on 31 of 58 calls and timed out on 2; those are not in the table. gemini-3.8-flash failed every attempt, so contract extraction and email drafts ran on the fallback model, exactly as designed (see *Resilience* above). Run `npm run measure:ai -- --append` to add more samples.
+
+The `explain` MCP tool returns the same breakdown (models, recent latency and cost, confidence parts) for any single decision.

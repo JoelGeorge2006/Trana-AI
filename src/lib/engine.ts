@@ -52,6 +52,8 @@ export interface Decision {
   urgency_days: number;
   citations: Citation[];
   facts: Record<string, unknown>;
+  /** Why the confidence is what it is: the decision takes the weakest of these. */
+  confidence_parts?: { contract: number; sensor: number; schedule: number; sensor_source: string; schedule_source: string };
   status: "open" | "drafted" | "approved" | "dismissed" | "done" | "credit_received";
 }
 
@@ -336,6 +338,11 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
     }
     const schedConf = need ? 0.95 : 0.85;
     const conf = r2(Math.min(T.conf, sensorConf, schedConf));
+    const parts: Decision["confidence_parts"] = {
+      contract: r2(T.conf), sensor: r2(sensorConf), schedule: schedConf,
+      sensor_source: latestVoice ? `foreman voice log ${latestVoice.id}` : m.source === "simulated" ? "simulated sample-site record" : "live tag",
+      schedule_source: need ? `programme row ${need.source_row}` : "no matching programme row",
+    };
     const schedCite: Citation = need
       ? { kind: "schedule", doc_id: "programme.csv", locator: need.source_row, quote: `${need.id} ${need.name} · ${TYPE_LABEL[need.equipment_type]} ×${need.qty} · ${fmtDate(need.start)}–${fmtDate(need.end)} (float ${need.float_days} d, slip ≤${need.slip_days} d)` }
       : { kind: "schedule", doc_id: "programme.csv", locator: "all rows", quote: `No ${TYPE_LABEL[m.type].toLowerCase()} activity needs this machine in the next ${HORIZON_DAYS} days` };
@@ -365,7 +372,7 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
         key: `move:${m.id}:${alloc.id}`, type: "move", machine_id: m.id, source: m.source,
         title: `Move ${m.label} (${m.id}) to ${zoneName(alloc.zone_id).split(" · ")[0]} instead of renting new`,
         summary: `${alloc.name} needs a ${TYPE_LABEL[m.type].toLowerCase()} starting ${fmtDate(alloc.start)}. ${m.label} (${m.id}) in ${zoneName(m.zone_id)} has been unused for ${v.idle_days} days. Renting another one would cost ${inrRange(hire(durLow), hire(durHigh))}.`,
-        savings: { low: hire(durLow), high: hire(durHigh) }, confidence: conf, needs_review: conf < CONFIDENCE_THRESHOLD,
+        savings: { low: hire(durLow), high: hire(durHigh) }, confidence: conf, confidence_parts: parts, needs_review: conf < CONFIDENCE_THRESHOLD,
         urgency_days: (ms(alloc.start) - now) / DAY,
         citations: [sensorCite, { kind: "schedule", doc_id: "programme.csv", locator: alloc.source_row, quote: `${alloc.name} · qty ${alloc.qty} · assigned: none` }, T.cite("rate_per_cycle"), T.cite("mob_demob")].filter(Boolean) as Citation[],
         facts: { from_zone: m.zone_id, to_zone: alloc.zone_id, activity: alloc.id, idle_days: v.idle_days },
@@ -386,7 +393,7 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
         key: `offhire:${m.id}:${istDate(ms(v.next_cycle_start))}`, type: "offhire", machine_id: m.id, source: m.source,
         title: `Return ${m.label} (${m.id}) ${today ? "today" : `by ${fmtDate(v.notice_deadline)}`}`,
         summary: `${m.label} (${m.id}) has been unused for ${v.idle_days} days. ${missed ? `Notice for the month starting ${ncsLabel} has passed, so return it now to avoid paying for the months after.` : `The next rental month starts ${ncsLabel}, and the contract requires ${T.notice} day${T.notice === 1 ? "" : "s"} notice (Clause 6.1).`} ${why} Returning it saves ${inrRange(sLow, sHigh)}${need ? ` after the ${inr(rehire)} delivery & pickup fee (Clause 7.1)` : ""}.`,
-        savings: { low: Math.max(0, sLow), high: sHigh }, confidence: conf, needs_review: conf < CONFIDENCE_THRESHOLD,
+        savings: { low: Math.max(0, sLow), high: sHigh }, confidence: conf, confidence_parts: parts, needs_review: conf < CONFIDENCE_THRESHOLD,
         urgency_days: urgency, citations: cites,
         facts: { idle_days: v.idle_days, next_cycle_start: v.next_cycle_start, notice_deadline: v.notice_deadline, day_rate: v.day_rate, rehire_cost: rehire, next_need: v.next_need },
       });
@@ -398,7 +405,7 @@ export function compute(w: World, realNow = Date.now(), opts: { storeKind?: stri
         summary: need
           ? `${need.name} needs it between ${fmtDate(v.next_need!.p10)} and ${fmtDate(v.next_need!.p90)}. Waiting ${v.break_even_days} days costs less than the ${inr(T.mob)} delivery and pickup fee (Clause 7.1).`
           : `It has been unused for ${v.idle_days} days. We only recommend returning a machine after 2 unused days.`,
-        savings: null, confidence: conf, needs_review: conf < CONFIDENCE_THRESHOLD, urgency_days: 99, citations: cites, facts: {},
+        savings: null, confidence: conf, confidence_parts: parts, needs_review: conf < CONFIDENCE_THRESHOLD, urgency_days: 99, citations: cites, facts: {},
       };
     }
   }

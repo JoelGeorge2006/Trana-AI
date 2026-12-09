@@ -2,7 +2,7 @@
 export const REPO_URL = "https://github.com/JoelGeorge2006/Trana-AI";
 
 export const SUBMISSION: { label: string; value: string; href?: string; pending?: boolean }[] = [
-  { label: "What it is", value: "An MCP agent for Kaya's Amber. Amber calls six Trana AI tools at /api/mcp." },
+  { label: "What it is", value: "An MCP agent for Kaya's Amber. Amber calls eight Trana AI tools at /api/mcp; only approve_action writes, and it needs a token and a role id." },
   { label: "Track", value: "Track 02 · Contextual Intelligence." },
   { label: "Challenge", value: "Sites pay rent for idle machines. Trana AI decides when to off-hire, move or keep each one." },
   { label: "Division", value: "Student." },
@@ -16,7 +16,7 @@ export const SUBMISSION: { label: string; value: string; href?: string; pending?
 
 export const RULES: { rule: string; how: string[] }[] = [
   { rule: "Structured output", how: ["Every answer is JSON.", "It holds data, confidence, citations and needs_review."] },
-  { rule: "Callable by another agent", how: ["Trana AI runs an MCP server at /api/mcp.", "Amber calls six tools: get_foreman_recommendations, get_actions, get_machine, audit_invoice, find_idle_equipment, search_clauses."] },
+  { rule: "Callable by another agent", how: ["Trana AI runs an MCP server at /api/mcp.", "Amber calls eight tools: get_foreman_recommendations, get_actions, get_machine, audit_invoice, find_idle_equipment, search_clauses, explain, approve_action."] },
   { rule: "Shows its sources", how: ["Each answer cites its evidence.", "Evidence is a contract clause, foreman report, scanned form, photo or invoice line."] },
   { rule: "Confidence and handoff", how: ["Each answer has a score from 0 to 1.", "Below 0.80, a person decides. Trana AI does not act."] },
   { rule: "Never makes things up", how: ["Rupee figures come from fixed rules, not a model.", "Sample vendors use placeholder names and show “sample”.", "Live data comes only from signed-in foremen, by app or LoRa."] },

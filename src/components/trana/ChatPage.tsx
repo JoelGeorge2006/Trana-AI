@@ -97,7 +97,7 @@ export function ChatPage() {
             {geminiConnected ? "Gemini connected · gemini-3.8-flash" : "Gemini key not set"}
           </span>
           <span className="rounded-full bg-white px-3 py-1 text-[11.5px] text-zinc-600 shadow-[var(--shadow-border)]">
-            Kaya MCP · 6 tools
+            Kaya MCP · 8 tools
           </span>
         </div>
       </div>

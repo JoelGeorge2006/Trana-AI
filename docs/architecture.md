@@ -4,7 +4,7 @@
 
 ## What Trana AI does
 
-Trana AI is built as an **MCP agent for Kaya's Amber**. Amber, Kaya AI's procurement agent, connects to `/api/mcp` and calls Trana AI's six tools to get off-hire, move and dispute decisions with confidence scores and cited contract clauses. The website and phone app produce the evidence those tools return.
+Trana AI is built as an **MCP agent for Kaya's Amber**. Amber, Kaya AI's procurement agent, connects to `/api/mcp` and calls Trana AI's eight tools to get off-hire, move and dispute decisions with confidence scores and cited contract clauses. The website and phone app produce the evidence those tools return.
 
 The **website is for the project manager**. The **phone app is for the foreman**. The project manager does not need the phone app.
 
@@ -123,7 +123,7 @@ sequenceDiagram
 
 | Where | Task | Model |
 |---|---|---|
-| Server | Compare foreman data points with signed clauses, split multi-machine reports, write the reply in the foreman's language (`foreman_clause_compare`). A person is waiting for the spoken reply, so this uses the fast model (about 1 s) | **gemini-3.5-flash-lite** |
+| Server | Compare foreman data points with signed clauses, split multi-machine reports, write the reply in the foreman's language (`foreman_clause_compare`). A person is waiting for the spoken reply, so this uses the faster model (median 5.6 s measured, see [cost and speed](how-the-ai-works.md#f-cost-and-speed-measured)) | **gemini-3.5-flash-lite** |
 | Server | Read scanned paper forms and machine photos (same call, image input) | **gemini-3.5-flash-lite** |
 | Server | Split uploaded documents into clauses, extract contract, invoice and schedule terms | **gemini-3.8-flash** |
 | Server | Chat agent with MCP tools (`/chat`), vendor email drafts | **gemini-3.8-flash** |

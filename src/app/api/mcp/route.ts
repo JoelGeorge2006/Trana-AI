@@ -1,4 +1,14 @@
+import { timingSafeEqual } from "node:crypto";
 import { handleRpc } from "@/lib/mcp";
+
+/** Write access (approve_action) needs Authorization: Bearer <MCP_WRITE_TOKEN>. Read tools stay open. */
+function writeAccess(req: Request) {
+  const token = process.env.MCP_WRITE_TOKEN ?? "";
+  if (!token) return { canWrite: false, writeConfigured: false };
+  const got = Buffer.from((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
+  const want = Buffer.from(token);
+  return { canWrite: got.length === want.length && timingSafeEqual(got, want), writeConfigured: true };
+}
 
 export const maxDuration = 120;
 
@@ -10,7 +20,7 @@ export async function POST(req: Request) {
   }
   const caller = req.headers.get("x-mcp-caller")?.slice(0, 60) || req.headers.get("user-agent")?.slice(0, 60) || "external";
   const note = req.headers.get("x-mcp-note")?.slice(0, 300) || undefined;
-  const out = await handleRpc(body, caller, note ? decodeURIComponent(note) : undefined);
+  const out = await handleRpc(body, caller, note ? decodeURIComponent(note) : undefined, writeAccess(req));
   if (out === null) return new Response(null, { status: 202 });
   return Response.json(out, { headers: { "Cache-Control": "no-store" } });
 }
