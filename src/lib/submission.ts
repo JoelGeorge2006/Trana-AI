@@ -10,7 +10,7 @@ export const SUBMISSION: { label: string; value: string; href?: string; pending?
   { label: "Code", value: "GitHub repository. The README explains setup and how to run the agent.", href: REPO_URL },
   { label: "Demo video", value: "Watch the Trana AI demo on YouTube.", href: "https://www.youtube.com/watch?v=85c-nLI1NVI" },
   { label: "Pitch deck", value: "Trana AI pitch deck (PDF).", href: "/trana-pitch-deck.pdf" },
-  { label: "Team", value: "Southside Devs: Joel George, Aaron Gladly Joseph, Sidharth P Nair." },
+  { label: "Team", value: "Southside Devs: Joel George, Aaron Gladly Joseph, Sidharth P Nair, Rithu Reji." },
   { label: "College", value: "Vellore Institute of Technology, Vellore." },
 ];
 

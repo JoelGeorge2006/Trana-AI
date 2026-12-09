@@ -148,6 +148,7 @@ No database is needed for a first run. Docker Compose, Supabase, the Android APK
 | Joel George |
 | Aaron Gladly Joseph |
 | Sidharth P Nair |
+| Rithu Reji |
 
 Pitch deck: [trana-pitch-deck.pdf](public/trana-pitch-deck.pdf) · Demo video: [YouTube](https://www.youtube.com/watch?v=85c-nLI1NVI)
 
