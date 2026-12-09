@@ -4,14 +4,31 @@
 
 ## Testing and verification
 
-There is no automated test suite yet. These checks were run on the final build.
+### Automated (runs in CI on every push and pull request)
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `tsc`, ESLint, the test suite and a production build. The tests need no API key and no database: they use the sample site and the in-memory store.
+
+```sh
+npm test            # vitest: 19 tests
+npm run typecheck
+npm run lint
+```
+
+| File | What it proves |
+|---|---|
+| [`tests/engine.test.ts`](../tests/engine.test.ts) | The rupee rules are deterministic; every decision below 0.80 goes to a person; confidence equals the weakest evidence; a contract with no notice term drops to 0.30 and needs review; savings are never negative and low ≤ high; every money decision cites evidence; an invoice dispute equals the sum of its findings; an unknown invoice line is never guessed |
+| [`tests/mcp.test.ts`](../tests/mcp.test.ts) | Protocol handshake; exactly eight tools and only `approve_action` writes; the shared answer envelope; `explain` returns the confidence breakdown; `approve_action` refuses without a token, with a wrong token, and with a person's name in place of a role id; it records an approval once and refuses a second time; unknown tools get JSON-RPC `-32602` |
+
+AI speed and cost are measured separately against the live API: `npm run measure:ai` (see [How the AI works → Cost and speed](how-the-ai-works.md#f-cost-and-speed-measured)).
+
+### Manual checks on the final build
 
 | Check | Command | Result |
 |---|---|---|
 | Type check | `npx tsc --noEmit` | Pass |
 | Lint | `npm run lint` | Pass (0 errors) |
 | Production build | `npx next build` | Pass |
-| Login, page guard, MCP, chat | Production server (`npm start`) with `curl` | Login 200; `/` redirects to `/login` without a session; MCP lists 6 tools; chat answers with clause citations |
+| Login, page guard, MCP, chat | Production server (`npm start`) with `curl` | Login 200; `/` redirects to `/login` without a session; MCP lists 6 tools (8 since version 0.2.0); chat answers with clause citations |
 | Multi-machine Hindi report | `POST /api/foreman/ingest` with the demo sentence | 6 recommendations (DG-02, SL-07 and the Zone B machines), each citing a hire-agreement clause; Hindi reply that asks for a photo |
 | Form scan | `POST /api/foreman/ingest` with a log-sheet image | Date, machine, hour meter, status and remarks extracted |
 | LoRa | `echo "TR1|…" \| node scripts/lora-bridge.mjs -` | Saved, recommendation returned; missing token → 401 |
@@ -63,6 +80,9 @@ Trana-AI/
 ├── mobile/                       # Vite entry + native platform layer for the APK
 ├── android/                      # Capacitor Android project
 ├── scripts/lora-bridge.mjs       # PM laptop: LoRa receiver → /api/lora
+├── scripts/measure-ai.ts         # live Gemini latency and cost → docs/ai-cost-latency.json
+├── tests/                        # vitest: decision rules and MCP server
+├── .github/workflows/ci.yml      # type check, lint, tests, build
 ├── docs/LORA.md                  # LoRa wiring, protocol and reference firmware
 ├── supabase/schema.sql           # 24 tables, RLS, Realtime
 ├── public/                       # logo, icons, 3D model, service worker

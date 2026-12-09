@@ -436,7 +436,7 @@ export async function analyzeForemanWithClauses(input: {
   };
   const { data, model } = await callJSON<ForemanAnalysis>({
     purpose: "foreman_clause_compare",
-    model: MODELS.fast, // a person is waiting for the spoken reply: Flash-Lite answers in about 1 s
+    model: MODELS.fast, // a person is waiting for the spoken reply: Flash-Lite is the faster model (median 5.6 s, docs/ai-cost-latency.json)
     retryFast: true,
     reasonMs: 10_000,
     schema,

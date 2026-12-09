@@ -3,7 +3,7 @@
  * Implements initialize, ping, tools/list, tools/call. Every tool returns
  * { data, confidence, citations, needs_review, generated_at, site_time }.
  */
-import { snapshot } from "./actions";
+import { setDecisionStatus, snapshot } from "./actions";
 import { CONFIDENCE_THRESHOLD, type Decision, type Snapshot } from "./engine";
 import { getStore } from "./store";
 import { TYPE_LABEL, type Citation, type MachineType } from "./types";
@@ -83,7 +83,45 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "explain",
+    title: "Explain a decision",
+    description:
+      "Every step behind one decision: the confidence breakdown (the decision takes the weakest of contract, foreman/sensor and schedule evidence), the contract terms used with their extraction confidence and whether the quote was verified word for word, the foreman inputs, the rupee arithmetic (fixed rules, no model), the AI models involved with their recent latency and cost, and any human approval. Read only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Decision key from get_actions, e.g. offhire:SL-07:2026-12-10" },
+        machine_id: { type: "string", description: "Or a fleet ID; explains that machine's current decision" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "approve_action",
+    title: "Approve or dismiss a decision (the only tool that writes)",
+    description:
+      "Records a person's approval or dismissal of one open decision from get_actions. This is the ONLY tool that changes data. It needs the server's write token (Authorization: Bearer <MCP_WRITE_TOKEN>) and the approver's role id (e.g. PM-01), never a name. Show the person the decision and its citations (use explain) before calling it. Every call is kept in the audit log. Approving does not send any email: vendor emails still wait for approval in the Mail screen.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Decision key from get_actions" },
+        approver_role: { type: "string", pattern: "^[A-Z][A-Z0-9]{1,9}-[0-9]{1,4}$", description: "Role id of the person deciding, e.g. PM-01 or SITE-02. Not a name." },
+        decision: { type: "string", enum: ["approve", "dismiss"], description: "Default approve" },
+        note: { type: "string", maxLength: 300, description: "Optional reason" },
+      },
+      required: ["key", "approver_role"],
+      additionalProperties: false,
+    },
+  },
 ] as const;
+
+/** What the caller is allowed to do. Only approve_action needs write access. */
+export interface RpcContext { canWrite: boolean; writeConfigured: boolean }
+
+const ROLE_ID = /^[A-Z][A-Z0-9]{1,9}-[0-9]{1,4}$/;
+const pct = (v: number[], p: number) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.round(p * (s.length - 1)))] : null; };
+const normId = (x: unknown) => String(x ?? "").toUpperCase().replace(/^([A-Z]+)(\d)/, "$1-$2");
 
 const envelope = (snap: Snapshot, data: unknown, confidence: number, citations: Citation[], extra: Record<string, unknown> = {}) => ({
   data,
@@ -101,7 +139,7 @@ const slimDecision = (d: Decision) => ({
   savings_inr: d.savings, confidence: d.confidence, needs_review: d.needs_review, status: d.status, data_source: d.source, citations: d.citations,
 });
 
-export async function callTool(name: string, args: Record<string, unknown>) {
+export async function callTool(name: string, args: Record<string, unknown>, ctx: RpcContext = { canWrite: false, writeConfigured: false }) {
   const snap = await snapshot();
   switch (name) {
     case "get_actions": {
@@ -207,6 +245,62 @@ export async function callTool(name: string, args: Record<string, unknown>) {
         items,
       }, conf, cites.slice(0, 20));
     }
+    case "explain": {
+      const d = args.key
+        ? snap.decisions.find((x) => x.key === String(args.key))
+        : snap.machines.find((m) => m.id === normId(args.machine_id))?.decision ?? snap.decisions.find((x) => x.machine_id === normId(args.machine_id));
+      if (!d) return envelope(snap, { error: `No decision for ${args.key ?? args.machine_id}`, open_keys: snap.decisions.filter((x) => x.status === "open").map((x) => x.key).slice(0, 30) }, 0, [], { needs_review: true });
+      const v = d.machine_id ? snap.machines.find((m) => m.id === d.machine_id) : undefined;
+      const c = v ? snap.contracts.find((x) => x.id === v.contract_id) : undefined;
+      const used = ["rate_per_cycle", "cycle_days", "notice_days", "mob_demob"];
+      const logs = d.machine_id ? snap.voice_logs.filter((l) => l.machine_id === d.machine_id).slice(0, 5) : [];
+      const recs = d.machine_id ? snap.recommendations.filter((r) => r.machine_id === d.machine_id).slice(0, 3) : [];
+      const purposes = ["foreman_clause_compare", "transcribe_audio", "extract_contract", "split_clauses", "read_hour_meter", "draft_"];
+      const recent = snap.llm.calls.filter((x) => x.ok && purposes.some((p) => x.purpose.startsWith(p)));
+      const byPurpose: Record<string, { model: string; n: number; p50_ms: number | null; p90_ms: number | null; avg_usd: number }> = {};
+      for (const x of recent) {
+        const k = `${x.purpose.split(" ")[0]} · ${x.model}`;
+        const b = (byPurpose[k] ??= { model: x.model, n: 0, p50_ms: null, p90_ms: null, avg_usd: 0 });
+        b.avg_usd = (b.avg_usd * b.n + x.cost_usd) / (b.n + 1); b.n++;
+      }
+      for (const k of Object.keys(byPurpose)) {
+        const ms = recent.filter((x) => `${x.purpose.split(" ")[0]} · ${x.model}` === k).map((x) => x.ms);
+        byPurpose[k].p50_ms = pct(ms, 0.5); byPurpose[k].p90_ms = pct(ms, 0.9);
+      }
+      const parts = d.confidence_parts;
+      return envelope(snap, {
+        decision: slimDecision(d),
+        confidence: {
+          final: d.confidence, threshold: CONFIDENCE_THRESHOLD, needs_review: d.needs_review,
+          rule: parts ? "final = min(contract, sensor, schedule): a decision is only as sure as its weakest evidence" : "set by the rule that produced this decision",
+          parts: parts ?? null,
+        },
+        contract_terms: c?.fields.filter((f) => used.includes(f.key)).map((f) => ({ key: f.key, value: f.value, clause: f.clause, quote: f.quote, confidence: f.confidence, verified_quote: f.verified_quote ?? null, extracted_by: f.source })) ?? [],
+        foreman_inputs: logs.map((l) => ({ id: l.id, foreman: l.foreman_name, said: l.transcript, english: l.translation_en, confidence: l.confidence, channel: l.channel ?? "app", model: (l as { model?: string }).model ?? null, at: l.created_at })),
+        recommendations: recs.map((r) => ({ id: r.id, recommendation: r.recommendation, action: r.action, confidence: r.confidence, model: r.model })),
+        rupee_math: { computed_by: "src/lib/engine.ts (fixed rules, no model)", savings_inr: d.savings, facts: d.facts },
+        models_recent: byPurpose,
+        human: { status: d.status, approval_tool: "approve_action", note: d.status === "open" ? "Not yet approved or dismissed by a person." : `Marked ${d.status}.` },
+      }, d.confidence, d.citations);
+    }
+    case "approve_action": {
+      if (!ctx.canWrite) {
+        const msg = ctx.writeConfigured
+          ? "WRITE_DENIED: send the server's write token as Authorization: Bearer <MCP_WRITE_TOKEN>."
+          : "WRITE_DISABLED: this server has no MCP_WRITE_TOKEN set, so approve_action is turned off. Approve in the Trana AI website instead.";
+        throw Object.assign(new Error(msg), { toolError: true });
+      }
+      const key = String(args.key ?? "");
+      const role = String(args.approver_role ?? "");
+      if (!ROLE_ID.test(role)) throw Object.assign(new Error("BAD_ROLE: approver_role must be a role id such as PM-01, not a name."), { toolError: true });
+      const d = snap.decisions.find((x) => x.key === key);
+      if (!d) throw Object.assign(new Error(`NOT_FOUND: no decision ${key}. Call get_actions for open keys.`), { toolError: true });
+      if (d.status !== "open") throw Object.assign(new Error(`NOT_OPEN: ${key} is already ${d.status}.`), { toolError: true });
+      const status = args.decision === "dismiss" ? "dismissed" : "approved";
+      const note = `${status === "approved" ? "Approved" : "Dismissed"} by ${role} via MCP${args.note ? `: ${String(args.note).slice(0, 300)}` : ""}`;
+      await setDecisionStatus(key, status, note);
+      return envelope(snap, { recorded: true, key, status, approver_role: role, note, next: status === "approved" && d.type === "offhire" ? "Draft the off-hire notice from the Trana AI dashboard; vendor emails are never sent without a person." : null }, 1, d.citations, { needs_review: false });
+    }
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
   }
@@ -214,7 +308,7 @@ export async function callTool(name: string, args: Record<string, unknown>) {
 
 type RpcReq = { jsonrpc: "2.0"; id?: string | number | null; method: string; params?: Record<string, unknown> };
 
-async function handleOne(req: RpcReq, caller: string, note?: string) {
+async function handleOne(req: RpcReq, caller: string, note: string | undefined, ctx: RpcContext) {
   const isNotification = req.id === undefined || req.id === null;
   const ok = (result: unknown) => ({ jsonrpc: "2.0", id: req.id, result });
   const err = (code: number, message: string) => ({ jsonrpc: "2.0", id: req.id ?? null, error: { code, message } });
@@ -225,8 +319,8 @@ async function handleOne(req: RpcReq, caller: string, note?: string) {
         return ok({
           protocolVersion: SUPPORTED.includes(asked) ? asked : MCP_PROTOCOL,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "trana-ai", title: "Trana AI — rental equipment off-hire intelligence", version: "0.1.0" },
-          instructions: "Call get_foreman_recommendations for foreman voice/form vs clause recommendations, get_actions for the decision queue, find_idle_equipment before raising a rental PO, audit_invoice before paying a rental invoice. Respect needs_review=true: hand those to a human.",
+          serverInfo: { name: "trana-ai", title: "Trana AI — rental equipment off-hire intelligence", version: "0.2.0" },
+          instructions: "Call explain before acting on any decision, and approve_action (needs the write token and a role id) only after a person has said yes. Call get_foreman_recommendations for foreman voice/form vs clause recommendations, get_actions for the decision queue, find_idle_equipment before raising a rental PO, audit_invoice before paying a rental invoice. Respect needs_review=true: hand those to a human.",
         });
       }
       case "ping":
@@ -240,7 +334,7 @@ async function handleOne(req: RpcReq, caller: string, note?: string) {
         let response: unknown;
         let isError = false;
         try {
-          response = await callTool(name, args);
+          response = await callTool(name, args, ctx);
         } catch (e) {
           if ((e as { code?: number }).code === -32602) return err(-32602, (e as Error).message);
           response = { error: (e as Error).message };
@@ -258,10 +352,10 @@ async function handleOne(req: RpcReq, caller: string, note?: string) {
   }
 }
 
-export async function handleRpc(body: unknown, caller: string, note?: string) {
+export async function handleRpc(body: unknown, caller: string, note?: string, ctx: RpcContext = { canWrite: false, writeConfigured: false }) {
   if (Array.isArray(body)) {
-    const out = (await Promise.all(body.map((b) => handleOne(b as RpcReq, caller, note)))).filter(Boolean);
+    const out = (await Promise.all(body.map((b) => handleOne(b as RpcReq, caller, note, ctx)))).filter(Boolean);
     return out.length ? out : null;
   }
-  return handleOne(body as RpcReq, caller, note);
+  return handleOne(body as RpcReq, caller, note, ctx);
 }

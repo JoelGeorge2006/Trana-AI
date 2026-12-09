@@ -73,6 +73,7 @@ Set them in `.env.local` for local work, or in the Vercel project settings for p
 | `DEMO_INBOX` | No | Send all outgoing mail to this address (sample vendors use `.example` addresses) |
 | `ADMIN_PIN` | No | Fallback PIN for older headless callers. Signed-in admins do not need it |
 | `PUBLIC_BASE_URL` | No | Public URL that the scripted Amber MCP client connects to. Default: the request origin |
+| `MCP_WRITE_TOKEN` | No | Turns on the MCP `approve_action` tool, the only tool that writes. Callers send `Authorization: Bearer <token>`. Empty = read-only MCP server |
 | `SHOW_DEMO_ACCOUNTS` | No | `1` shows the demo logins on the sign-in page in production |
 
 Android build variable: `VITE_TRANA_SERVER` sets the default server address in the APK (default `http://localhost:3000`). The foreman can also change it on the sign-in screen.

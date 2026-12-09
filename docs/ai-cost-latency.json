@@ -1,0 +1,968 @@
+{
+  "measured_at": "2026-12-09T15:55:20.750Z",
+  "runs": 3,
+  "note": "Live Gemini API calls from scripts/measure-ai.ts on the sample site. Costs use the paid Standard-tier prices in src/lib/llm.ts.",
+  "rows": [
+    {
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "calls": 34,
+      "ok": 13,
+      "p50_ms": 5636,
+      "p90_ms": 10343,
+      "avg_usd": 0.00441533076923077,
+      "avg_in_tokens": 7291,
+      "avg_out_tokens": 891
+    },
+    {
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.8-flash",
+      "calls": 3,
+      "ok": 0,
+      "p50_ms": null,
+      "p90_ms": null,
+      "avg_usd": null,
+      "avg_in_tokens": null,
+      "avg_out_tokens": null
+    },
+    {
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "calls": 9,
+      "ok": 7,
+      "p50_ms": 4657,
+      "p90_ms": 5730,
+      "avg_usd": 0.0004222142857142857,
+      "avg_in_tokens": 448,
+      "avg_out_tokens": 115
+    },
+    {
+      "purpose": "extract_contract",
+      "model": "gemini-3.5-flash-lite",
+      "calls": 9,
+      "ok": 3,
+      "p50_ms": 3961,
+      "p90_ms": 10919,
+      "avg_usd": 0.0014548333333333334,
+      "avg_in_tokens": 505,
+      "avg_out_tokens": 521
+    },
+    {
+      "purpose": "draft_offhire_email",
+      "model": "gemini-3.5-flash-lite",
+      "calls": 3,
+      "ok": 2,
+      "p50_ms": 6406,
+      "p90_ms": 6406,
+      "avg_usd": 0.00035710000000000006,
+      "avg_in_tokens": 157,
+      "avg_out_tokens": 124
+    }
+  ],
+  "total_usd": 0.06543349999999998,
+  "tasks": [
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "extract_contract",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "extract_contract",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "extract_contract",
+      "ok": true
+    },
+    {
+      "task": "draft_email",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "extract_contract",
+      "ok": true
+    },
+    {
+      "task": "extract_contract",
+      "ok": true
+    },
+    {
+      "task": "extract_contract",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "draft_email",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini error: This operation was aborted"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini error: This operation was aborted"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": true
+    },
+    {
+      "task": "foreman_report",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "transcribe_audio",
+      "ok": true
+    },
+    {
+      "task": "extract_contract",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "extract_contract",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "extract_contract",
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed"
+    },
+    {
+      "task": "draft_email",
+      "ok": true
+    }
+  ],
+  "calls": [
+    {
+      "id": "llm_mxgb0jsla1gsel",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7291,
+      "output_tokens": 955,
+      "cost_usd": 0.0045747999999999995,
+      "ms": 4592,
+      "ok": true,
+      "created_at": "2026-12-09T15:49:47.445Z"
+    },
+    {
+      "id": "llm_mxgb0neoqwyijj",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4682,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:49:52.128Z"
+    },
+    {
+      "id": "llm_mxgb0u313lx1oi",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 7851,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:00.781Z"
+    },
+    {
+      "id": "llm_mxgb0vbn07hpvr",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.8-flash",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1606,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:02.387Z"
+    },
+    {
+      "id": "llm_mxgb13ay7m1umi",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7294,
+      "output_tokens": 2193,
+      "cost_usd": 0.0076707,
+      "ms": 10343,
+      "ok": true,
+      "created_at": "2026-12-09T15:50:12.730Z"
+    },
+    {
+      "id": "llm_mxgb1d704gmd0l",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7289,
+      "output_tokens": 697,
+      "cost_usd": 0.0039292,
+      "ms": 12817,
+      "ok": true,
+      "created_at": "2026-12-09T15:50:25.548Z"
+    },
+    {
+      "id": "llm_mxgb1h1vzn8wxb",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7294,
+      "output_tokens": 1019,
+      "cost_usd": 0.0047357,
+      "ms": 4999,
+      "ok": true,
+      "created_at": "2026-12-09T15:50:30.547Z"
+    },
+    {
+      "id": "llm_mxgb1ifspqy0lw",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1797,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:32.344Z"
+    },
+    {
+      "id": "llm_mxgb1o0pmttane",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 7232,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:39.577Z"
+    },
+    {
+      "id": "llm_mxgb1sdayoji08",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7288,
+      "output_tokens": 595,
+      "cost_usd": 0.0036739,
+      "ms": 5636,
+      "ok": true,
+      "created_at": "2026-12-09T15:50:45.214Z"
+    },
+    {
+      "id": "llm_mxgb1uf0jnsckf",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 2653,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:47.868Z"
+    },
+    {
+      "id": "llm_mxgb1xn799i9qt",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4182,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:52.051Z"
+    },
+    {
+      "id": "llm_mxgb218nfcsfyj",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 477,
+      "output_tokens": 123,
+      "cost_usd": 0.0004506,
+      "ms": 4657,
+      "ok": true,
+      "created_at": "2026-12-09T15:50:56.711Z"
+    },
+    {
+      "id": "llm_mxgb22dudr0vg8",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1481,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:50:58.194Z"
+    },
+    {
+      "id": "llm_mxgb24erjbkn1k",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 419,
+      "output_tokens": 110,
+      "cost_usd": 0.0004007,
+      "ms": 2623,
+      "ok": true,
+      "created_at": "2026-12-09T15:51:00.819Z"
+    },
+    {
+      "id": "llm_mxgb2698x0utsb",
+      "purpose": "extract_contract Hire Agreement HA-SL07",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 2392,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:03.212Z"
+    },
+    {
+      "id": "llm_mxgb27hokj3t5t",
+      "purpose": "extract_contract Hire Agreement HA-DG02",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1599,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:04.812Z"
+    },
+    {
+      "id": "llm_mxgb2ajpgtgrmw",
+      "purpose": "extract_contract Hire Agreement HA-SL01",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 485,
+      "output_tokens": 411,
+      "cost_usd": 0.001173,
+      "ms": 3961,
+      "ok": true,
+      "created_at": "2026-12-09T15:51:08.773Z"
+    },
+    {
+      "id": "llm_mxgb2cbgemrgam",
+      "purpose": "draft_offhire_email",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 157,
+      "output_tokens": 126,
+      "cost_usd": 0.0003621,
+      "ms": 2294,
+      "ok": true,
+      "created_at": "2026-12-09T15:51:11.068Z"
+    },
+    {
+      "id": "llm_mxgb2fzyu7gtdk",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 3345,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:15.838Z"
+    },
+    {
+      "id": "llm_mxgb2jc4p9wg61",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 3525,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:20.164Z"
+    },
+    {
+      "id": "llm_mxgb2mjs4hh4bu",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.8-flash",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4163,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:24.328Z"
+    },
+    {
+      "id": "llm_mxgb2rqz7uapd3",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7292,
+      "output_tokens": 823,
+      "cost_usd": 0.004245100000000001,
+      "ms": 6738,
+      "ok": true,
+      "created_at": "2026-12-09T15:51:31.067Z"
+    },
+    {
+      "id": "llm_mxgb326kke6bb5",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 13521,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:44.588Z"
+    },
+    {
+      "id": "llm_mxgb35u4654mxv",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7289,
+      "output_tokens": 728,
+      "cost_usd": 0.0040067,
+      "ms": 4735,
+      "ok": true,
+      "created_at": "2026-12-09T15:51:49.324Z"
+    },
+    {
+      "id": "llm_mxgb372rur1721",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1606,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:50.931Z"
+    },
+    {
+      "id": "llm_mxgb394pkddd9k",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 2662,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:53.593Z"
+    },
+    {
+      "id": "llm_mxgb3d8mrdej3k",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 5325,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:51:58.918Z"
+    },
+    {
+      "id": "llm_mxgb3g8hipg763",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7288,
+      "output_tokens": 643,
+      "cost_usd": 0.0037939000000000002,
+      "ms": 3881,
+      "ok": true,
+      "created_at": "2026-12-09T15:52:02.801Z"
+    },
+    {
+      "id": "llm_mxgb3nebl8con0",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7293,
+      "output_tokens": 919,
+      "cost_usd": 0.0044854,
+      "ms": 9282,
+      "ok": true,
+      "created_at": "2026-12-09T15:52:12.083Z"
+    },
+    {
+      "id": "llm_mxgb3o6orvmcl6",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1020,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:52:13.104Z"
+    },
+    {
+      "id": "llm_mxgb3s3nk30ff4",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 477,
+      "output_tokens": 121,
+      "cost_usd": 0.00044560000000000004,
+      "ms": 5073,
+      "ok": true,
+      "created_at": "2026-12-09T15:52:18.179Z"
+    },
+    {
+      "id": "llm_mxgb3x2krch7qx",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 6439,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:52:24.620Z"
+    },
+    {
+      "id": "llm_mxgb42bct36jea",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 419,
+      "output_tokens": 106,
+      "cost_usd": 0.0003907,
+      "ms": 6794,
+      "ok": true,
+      "created_at": "2026-12-09T15:52:31.416Z"
+    },
+    {
+      "id": "llm_mxgb45adppr3qt",
+      "purpose": "extract_contract Hire Agreement HA-SL07",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 485,
+      "output_tokens": 544,
+      "cost_usd": 0.0015055,
+      "ms": 3853,
+      "ok": true,
+      "created_at": "2026-12-09T15:52:35.269Z"
+    },
+    {
+      "id": "llm_mxgb4dpputm9ad",
+      "purpose": "extract_contract Hire Agreement HA-DG02",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 545,
+      "output_tokens": 609,
+      "cost_usd": 0.001686,
+      "ms": 10919,
+      "ok": true,
+      "created_at": "2026-12-09T15:52:46.189Z"
+    },
+    {
+      "id": "llm_mxgb4k5smi2po5",
+      "purpose": "extract_contract Hire Agreement HA-SL01",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 8355,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:52:54.544Z"
+    },
+    {
+      "id": "llm_mxgb4m48gd43jb",
+      "purpose": "draft_offhire_email",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 2535,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:52:57.080Z"
+    },
+    {
+      "id": "llm_mxgb4psms0q60k",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 3362,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:53:01.846Z"
+    },
+    {
+      "id": "llm_mxgb4u6fdensnc",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7291,
+      "output_tokens": 850,
+      "cost_usd": 0.004312299999999999,
+      "ms": 4880,
+      "ok": true,
+      "created_at": "2026-12-09T15:53:07.528Z"
+    },
+    {
+      "id": "llm_mxgb4xta2sk5p7",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4710,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:53:12.238Z"
+    },
+    {
+      "id": "llm_mxgb51l96ewq02",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4095,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:53:17.133Z"
+    },
+    {
+      "id": "llm_mxgb59b85lapgm",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.8-flash",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 10007,
+      "ok": false,
+      "error": "Gemini error: This operation was aborted",
+      "created_at": "2026-12-09T15:53:27.140Z"
+    },
+    {
+      "id": "llm_mxgb5oqw1evar9",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 20004,
+      "ok": false,
+      "error": "Gemini error: This operation was aborted",
+      "created_at": "2026-12-09T15:53:47.144Z"
+    },
+    {
+      "id": "llm_mxgb637quf0j7f",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 18750,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:54:05.894Z"
+    },
+    {
+      "id": "llm_mxgb651hze9c1x",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 2366,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:54:08.261Z"
+    },
+    {
+      "id": "llm_mxgb674fg7f3go",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7291,
+      "output_tokens": 655,
+      "cost_usd": 0.0038247999999999997,
+      "ms": 2697,
+      "ok": true,
+      "created_at": "2026-12-09T15:54:10.959Z"
+    },
+    {
+      "id": "llm_mxgb6k4h6zy810",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 16849,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:54:27.809Z"
+    },
+    {
+      "id": "llm_mxgb6ptq0zbdob",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7288,
+      "output_tokens": 654,
+      "cost_usd": 0.0038214,
+      "ms": 7388,
+      "ok": true,
+      "created_at": "2026-12-09T15:54:35.198Z"
+    },
+    {
+      "id": "llm_mxgb6vmiitx7of",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 7293,
+      "output_tokens": 855,
+      "cost_usd": 0.004325399999999999,
+      "ms": 7515,
+      "ok": true,
+      "created_at": "2026-12-09T15:54:42.714Z"
+    },
+    {
+      "id": "llm_mxgb6wytbccegc",
+      "purpose": "foreman_clause_compare",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 1738,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:54:44.453Z"
+    },
+    {
+      "id": "llm_mxgb70h9qlqqua",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 477,
+      "output_tokens": 123,
+      "cost_usd": 0.0004506,
+      "ms": 4551,
+      "ok": true,
+      "created_at": "2026-12-09T15:54:49.005Z"
+    },
+    {
+      "id": "llm_mxgb74wh7gbodw",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 447,
+      "output_tokens": 116,
+      "cost_usd": 0.0004241,
+      "ms": 5730,
+      "ok": true,
+      "created_at": "2026-12-09T15:54:54.737Z"
+    },
+    {
+      "id": "llm_mxgb76k8j2ewrh",
+      "purpose": "transcribe_audio",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 419,
+      "output_tokens": 107,
+      "cost_usd": 0.00039319999999999996,
+      "ms": 2150,
+      "ok": true,
+      "created_at": "2026-12-09T15:54:56.888Z"
+    },
+    {
+      "id": "llm_mxgb7de5i73m0p",
+      "purpose": "extract_contract Hire Agreement HA-SL07",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 8852,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:55:05.741Z"
+    },
+    {
+      "id": "llm_mxgb7giop3x1tn",
+      "purpose": "extract_contract Hire Agreement HA-DG02",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4051,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:55:09.792Z"
+    },
+    {
+      "id": "llm_mxgb7k106je3p9",
+      "purpose": "extract_contract Hire Agreement HA-SL01",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0,
+      "ms": 4548,
+      "ok": false,
+      "error": "Gemini model is temporarily busy; retrying fallback model failed",
+      "created_at": "2026-12-09T15:55:14.340Z"
+    },
+    {
+      "id": "llm_mxgb7oyy7tuf44",
+      "purpose": "draft_offhire_email",
+      "model": "gemini-3.5-flash-lite",
+      "input_tokens": 157,
+      "output_tokens": 122,
+      "cost_usd": 0.00035210000000000005,
+      "ms": 6406,
+      "ok": true,
+      "created_at": "2026-12-09T15:55:20.746Z"
+    }
+  ]
+}

@@ -4,7 +4,9 @@
 
 ## MCP server for Kaya Amber
 
-`POST /api/mcp` · stateless Streamable HTTP · JSON-RPC 2.0 · protocol `2025-06-18`.
+`POST /api/mcp` · stateless Streamable HTTP · JSON-RPC 2.0 · protocol `2025-06-18` · server version 0.2.0.
+
+Connect from Claude Code: `claude mcp add --transport http trana https://trana-ai-beige.vercel.app/api/mcp`. Every `tools/call` is stored in the `mcp_calls` table (caller, arguments, response, time) and shown in the MCP console on `/chat`: that is the audit log for approvals too.
 
 Every tool returns `{ data, confidence, needs_review, citations, generated_at, site_time }`.
 
@@ -16,6 +18,8 @@ Every tool returns `{ data, confidence, needs_review, citations, generated_at, s
 | `audit_invoice` | Line-by-line invoice check against exits, hour-meter photos and hour caps, with a dispute draft |
 | `find_idle_equipment` | Is an idle machine of the same type free elsewhere on site, before a new rental is raised? |
 | `search_clauses` | Keyword and synonym search across uploaded contracts and specifications, with citations |
+| `explain` | Every step behind one decision: confidence breakdown, contract terms and quote verification, foreman inputs, rupee arithmetic, models with recent latency and cost |
+| `approve_action` | **Only tool that writes.** Approve or dismiss one open decision. Needs `Authorization: Bearer <MCP_WRITE_TOKEN>` and `approver_role` (a role id such as `PM-01`). Off when the token is not set |
 
 ```bash
 curl -s -X POST https://<app>/api/mcp \

@@ -5,6 +5,7 @@
 <p align="center"><b>Amber knows the contract. Now it can hear the site.</b><br>A foreman's voice note in Hindi in. A cited off-hire, move or dispute decision out, or "needs a person".</p>
 
 <p align="center">
+  <a href="https://github.com/JoelGeorge2006/Trana-AI/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/JoelGeorge2006/Trana-AI/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Kaya AI Grand Challenge, Track 02" src="https://img.shields.io/badge/Kaya_AI_Grand_Challenge-Track_02-f7c11e?labelColor=141414">
   <img alt="MCP 2025-06-18" src="https://img.shields.io/badge/MCP-2025--06--18-141414">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
@@ -70,6 +71,22 @@ The AI listens and reads. Rules do the money. A person approves.
 
 The full pipeline, the extraction schemas and the confidence formula are in **[docs/how-the-ai-works.md](docs/how-the-ai-works.md)**.
 
+## Models, cost and speed
+
+Measured against the live Gemini API with [`scripts/measure-ai.ts`](scripts/measure-ai.ts) (raw calls: [docs/ai-cost-latency.json](docs/ai-cost-latency.json)).
+
+| Task | Model | Median / p90 | Cost per call |
+|---|---|---|---|
+| Hindi speech-to-text | AI4Bharat IndicConformer, **on the phone** | offline | $0 |
+| Foreman report → clauses → recommendation | `gemini-3.5-flash-lite` | 5.6 s / 10.3 s | $0.0044 |
+| Voice clip transcription (server path) | `gemini-3.5-flash-lite` | 4.7 s / 5.7 s | $0.0004 |
+| Contract term extraction | `gemini-3.8-flash`, falls back to Flash-Lite | 4.0 s / 10.9 s | $0.0015 |
+| Rupee rules, whole site | none (`engine.ts`) | 3 ms | $0 |
+
+<p align="center"><img alt="Receipt for one foreman report: $0.0044, 5.6 s median" src="docs/assets/cost-receipt.jpg" width="380"></p>
+
+One spoken report costs about **$0.0044**: roughly **$5 a month** for a site with 4 foremen sending 10 reports a day. The samples are small (13 successful report calls) because Gemini returned `503 high demand` on many calls on the measurement day; the details, and how to add samples, are in [docs/how-the-ai-works.md](docs/how-the-ai-works.md#f-cost-and-speed-measured). The `explain` tool returns the models, recent latency and cost behind any single decision.
+
 ## Connect it to Claude or any MCP client
 
 The hosted server speaks MCP (Streamable HTTP, JSON-RPC 2.0, protocol `2025-06-18`):
@@ -80,16 +97,18 @@ claude mcp add --transport http trana https://trana-ai-beige.vercel.app/api/mcp
 
 Then ask: *"We need a scissor lift in Zone C. Should we rent one?"*
 
-| Tool | Amber asks | Trana AI answers with |
-|---|---|---|
-| `get_foreman_recommendations` | What have foremen reported, and what does the contract say? | words → data points → matched clauses → recommendation |
-| `get_actions` | What should I do today? | off-hire / move / dispute / review queue with ₹ savings ranges |
-| `find_idle_equipment` | Should I raise a PO for a new machine? | "Don't rent. Move SL-04 …", or "renting is justified" |
-| `audit_invoice` | Can I pay INV-881? | line-by-line findings and a dispute draft (not sent) |
-| `get_machine` | Tell me everything about SL-07 | status, idle time, notice deadline, cited contract terms |
-| `search_clauses` | What does the contract say about notice? | document, clause, page, verbatim text |
+| Tool | Amber asks | Trana AI answers with | Writes? |
+|---|---|---|---|
+| `get_foreman_recommendations` | What have foremen reported, and what does the contract say? | words → data points → matched clauses → recommendation | No |
+| `get_actions` | What should I do today? | off-hire / move / dispute / review queue with ₹ savings ranges | No |
+| `find_idle_equipment` | Should I raise a PO for a new machine? | "Don't rent. Move SL-04 …", or "renting is justified" | No |
+| `audit_invoice` | Can I pay INV-881? | line-by-line findings and a dispute draft (not sent) | No |
+| `get_machine` | Tell me everything about SL-07 | status, idle time, notice deadline, cited contract terms | No |
+| `search_clauses` | What does the contract say about notice? | document, clause, page, verbatim text | No |
+| `explain` | Why should I return SL-07? | confidence breakdown, verified quotes, foreman inputs, rupee arithmetic, models with latency and cost | No |
+| `approve_action` | PM-01 approves this. | records a person's approval or dismissal | **Yes, the only one** |
 
-Every tool returns the same envelope: `data`, `confidence`, `needs_review`, `citations`. Full reference: [docs/mcp-and-api.md](docs/mcp-and-api.md).
+Every tool returns the same envelope: `data`, `confidence`, `needs_review`, `citations`. Read tools are open so any client can try them. `approve_action` needs the server's write token (`Authorization: Bearer <MCP_WRITE_TOKEN>`) and a role id such as `PM-01`, never a person's name; it never sends an email. Every call, including each approval, is kept in the `mcp_calls` audit log. Full reference: [docs/mcp-and-api.md](docs/mcp-and-api.md).
 
 ## Try it
 
@@ -108,12 +127,22 @@ npm run dev                  # http://localhost:3000
 
 No database is needed for a first run. Docker Compose, Supabase, the Android APK and every environment variable are in [docs/setup.md](docs/setup.md).
 
+## Development
+
+```sh
+npm test         # 19 tests: decision rules and MCP server, no API key or database needed
+npm run typecheck
+npm run lint
+```
+
+CI runs all three plus a production build on every push and pull request. The tests prove, among other things, that the rupee rules are deterministic, that confidence is the weakest piece of evidence, that a missing contract term sends a decision to a person, and that `approve_action` refuses without a token or with a name in place of a role id. Details: [docs/testing.md](docs/testing.md).
+
 ## How Trana AI meets the challenge rules
 
 | Rule | How |
 |---|---|
 | Structured output | Every MCP answer is JSON with `data`, `confidence`, `needs_review` and `citations` |
-| Callable by another agent | MCP server at `/api/mcp` with six tools. A scripted Amber client (`/api/amber`) proves it end to end |
+| Callable by another agent | MCP server at `/api/mcp` with eight tools; only `approve_action` writes, behind a token and a role id. A scripted Amber client (`/api/amber`) and the test suite prove it end to end |
 | Shows its sources | Each recommendation quotes the signed clause (document, clause number, page) and links the foreman's words, form or photo |
 | Confidence and handoff | Every item has a 0–1 score. Below 0.80, `needs_review` is true and a person decides |
 | Never makes things up | Rupee figures come from fixed rules. Sample vendors and the sample site are labelled "sample". Live data comes only from signed-in foremen, by app or LoRa |
